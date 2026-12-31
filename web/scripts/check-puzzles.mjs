@@ -160,7 +160,7 @@ async function check(page) {
   await page.reload();
   await click("#show-backup");
   await get("#profile-counts dd").first().waitFor();
-  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["64", "64", "4", "0", "0", "0"]);
+  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["64", "64", "4", "0", "0", "0", "0"]);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
 }

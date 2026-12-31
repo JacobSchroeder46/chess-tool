@@ -26,6 +26,25 @@ repetition, trends, and backups. Only here:
   the board into variations. Select any move in a Stockfish line to follow it.
   Settings adjusts the depth and number of lines. **Analyze game** saves
   full-game grades and feeds the original game's graph and puzzles.
+- **Openings → Repertoire** stores your planned choices separately for White
+  and Black. Save a recommendation in **For you**, choose **Save line** after
+  playing through the opening, or enter individual moves with **Prepare a move**.
+  A line adds every move you made for the selected side, preserving existing plans.
+  Different move orders that reach the same board share answers and training history.
+  **Export PGN** includes variations and plan comments for the chosen side.
+- **Train** starts with a new or due decision. **Train here** rehearses the
+  selected board. Play on the board or type SAN or UCI. Any prepared move
+  is accepted. The first answer or reveal is recorded, and you can play on
+  from a saved choice. When several replies lead to your preparation, sampling
+  favors how often opponents played each across your games for that side.
+  With no recorded examples it samples the prepared replies equally.
+  Misses and reveals return after ten minutes. Consecutive hits schedule
+  reviews after 1, 3, 7, 14 and then 30 days.
+- **Compare with my games** uses the active game filters and your current
+  repertoire. It counts the first departure per game, including historical
+  games, and shows up to 12 recurring or recent examples. Use **Review** to
+  consider adding the actual move as an alternative. **Open game** jumps
+  to the position just before the choice.
 - **Save for review** remembers a branch, annotations and a decision journal.
   Review can compare boards, export a study PGN and run a blind drill. Rate
   the drill to save its moves and schedule another try. Practice attempts
@@ -51,6 +70,8 @@ analyses, puzzle attempts and reviews. Export a JSON backup before clearing
 site data, moving to another device or changing the site address. Store
 original PGN files separately. On the new device create the matching profile,
 sync or import the games, then import the JSON. Older backups still work.
+Repertoire choices, plans and recall history restore independently of the
+games. A newer repertoire record takes precedence for the same position.
 Analyses require matching game revisions. Reviews from changed revisions
 can be reattached explicitly at a matching board. There is no cloud sync.
 
@@ -69,6 +90,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     npm install --no-save --ignore-scripts playwright-core
     node scripts/check-puzzles.mjs
     node scripts/check-study.mjs
+    node scripts/check-repertoire.mjs
 
 ## Publishing
 

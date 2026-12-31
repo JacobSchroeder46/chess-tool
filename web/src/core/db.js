@@ -1,7 +1,7 @@
 // The browser database. The stores correspond to the tables of archive.db.
 
 export const DB_NAME = "chess-archive";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 // `profile` is always the lower-case username, so that lookups ignore case.
 const STORES = {
@@ -33,6 +33,7 @@ const STORES = {
   // The path is a sequence of UCI moves from the archived ply. A sync that
   // replaces a PGN leaves the old revision available for manual reattachment.
   studies: { keyPath: ["profile", "game_id", "revision", "ply", "path"] },
+  repertoire: { keyPath: ["profile", "key"] },
 };
 
 /** The result of a request, as a promise. */

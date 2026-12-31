@@ -11,6 +11,7 @@ import { done, startingWith, transact } from "./db.js";
 import { cleanFilters } from "./filters.js";
 import { readBoards, replay } from "./pgn.js";
 import { cleanStudy, matchesAnchor, studyKey } from "./studies.js";
+import { cleanRepertoire } from "./repertoire.js";
 import { RESULTS } from "./puzzle-history.js";
 import { gradeGame } from "./quality.js";
 
@@ -18,34 +19,37 @@ const FORMAT = "chess-archive-user-data", VERSION = 1;
 
 // Count committed records in one snapshot. Avoid reading PGNs or engine lines.
 export async function profileSummary(archive, profile) {
-  const [games, runs, puzzles, studies] = await transact(
-    archive.db, ["games", "analyses", "puzzle_history", "studies"], "readonly", (tx) => Promise.all([
+  const [games, runs, puzzles, studies, repertoire] = await transact(
+    archive.db, ["games", "analyses", "puzzle_history", "studies", "repertoire"], "readonly", (tx) => Promise.all([
       done(tx.objectStore("games").index("profile").count(profile)),
       done(tx.objectStore("analyses").index("profile").getAllKeys(profile)),
       done(tx.objectStore("puzzle_history").count(startingWith(profile))),
       done(tx.objectStore("studies").getAll(startingWith(profile))),
+      done(tx.objectStore("repertoire").count(startingWith(profile))),
     ]));
-  return { games, analyzed: new Set(runs.map(([id]) => id)).size, puzzles, positions: studies.length,
+  return { games, analyzed: new Set(runs.map(([id]) => id)).size, puzzles, positions: studies.length, repertoire,
     drills: studies.reduce((sum, s) => sum + s.reviews.length, 0),
     practice: studies.reduce((sum, s) => sum + s.attempts.length, 0) };
 }
 
 export async function exportUserData(archive, profile) {
   const games = new Map((await archive.games(profile)).map((game) => [game.id, game]));
-  const [{ username }, annotations, filters, attempts, analyses, studies] = await transact(
-    archive.db, ["profiles", "notes_tags", "saved_filters", "puzzle_history", "analyses", "studies"], "readonly", (tx) => Promise.all([
+  const [{ username }, annotations, filters, attempts, analyses, studies, repertoire] = await transact(
+    archive.db, ["profiles", "notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire"], "readonly", (tx) => Promise.all([
       done(tx.objectStore("profiles").get(profile)),
       done(tx.objectStore("notes_tags").index("profile").getAll(profile)),
       done(tx.objectStore("saved_filters").getAll(startingWith(profile))),
       done(tx.objectStore("puzzle_history").getAll(startingWith(profile))),
       done(tx.objectStore("analyses").index("profile").getAll(profile)),
       done(tx.objectStore("studies").getAll(startingWith(profile))),
+      done(tx.objectStore("repertoire").getAll(startingWith(profile))),
     ]));
   // Games are named by their address: ids differ from one database to the next.
   const address = (id) => ({ url: games.get(id).url ?? null, uuid: games.get(id).uuid ?? null });
   const byTime = (a, b) => games.get(a.game_id).sort_time - games.get(b.game_id).sort_time;
   return {
     format: FORMAT, version: VERSION, username, exported_at: nowIso(),
+    repertoire: repertoire.map(({ root, path, choices, attempts, updated }) => ({ root, path, choices, attempts, updated })),
     studies: studies.map(({ profile, game_id, ...study }) => ({ ...address(game_id), ...study })),
     games: annotations.sort(byTime).map((item) => ({
       ...address(item.game_id), note: item.note, note_updated_at: item.updated_at, tags: item.tags,
@@ -87,6 +91,7 @@ function checkBackup(data) {
   if (data?.format !== FORMAT) throw new Error("That file isn't a user data backup.");
   if (data.version !== VERSION) throw new Error(`This backup has version ${data.version}, which this app can't read.`);
   if (data.studies !== undefined && !Array.isArray(data.studies)) throw new Error("Invalid studies in backup.");
+  if (data.repertoire !== undefined && !Array.isArray(data.repertoire)) throw new Error("Invalid repertoire in backup.");
   for (const [part, check] of Object.entries(CHECKS)) {
     if (part === "analyses" && data[part] === undefined) continue; // from the Python version
     if (!Array.isArray(data[part])) throw new Error(`The backup is damaged: it has no ${part}.`);
@@ -142,7 +147,18 @@ export async function importUserData(archive, profile, data) {
     }
     studies.push({ ...study, game_id: game.id, profile });
   }
-  await transact(archive.db, ["notes_tags", "saved_filters", "puzzle_history", "analyses", "studies"], "readwrite", async (tx) => {
+  const repertoire = (data.repertoire ?? []).map(cleanRepertoire);
+  await transact(archive.db, ["notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire"], "readwrite", async (tx) => {
+    for (const row of repertoire) {
+      const store = tx.objectStore("repertoire");
+      const old = await done(store.get([profile, row.key]));
+      if (old && old.updated >= row.updated) {
+        if (old.updated > row.updated) counts.kept_newer++;
+        continue;
+      }
+      store.put({ ...row, profile });
+      counts.repertoire = (counts.repertoire ?? 0) + 1;
+    }
     for (const study of studies) {
       const store = tx.objectStore("studies");
       const old = await done(store.get(studyKey(profile, study.game_id, study)));

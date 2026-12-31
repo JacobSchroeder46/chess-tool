@@ -949,7 +949,7 @@ setUpPractice({
 });
 
 setUpOpenings({
-  profile: () => profile, filters: filterParams, showGames,
+  profile: () => profile, filters: filterParams, showGames, saveFile,
   async openGame(id, startPly) {
     showView("games"); // the tree takes the place of the game
     await openGame(id, startPly);
@@ -1080,7 +1080,7 @@ async function refreshSummary() {
     navigator.storage?.persisted?.().catch(() => undefined)]);
   if (mine !== snapshotRequest || profile !== key) return;
   const labels = { games: "Games", analyzed: "Games analyzed", puzzles: "Puzzle attempts",
-    positions: "Saved positions", drills: "Rated drills", practice: "Practice attempts" };
+    positions: "Saved positions", drills: "Rated drills", practice: "Practice attempts", repertoire: "Repertoire positions" };
   $("profile-counts").replaceChildren(...Object.entries(labels).map(([id, name]) =>
     el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: counts[id].toLocaleString() }))));
   $("storage-state").textContent = persistent ? "Persistent storage is enabled. Clearing site data still removes this profile."
@@ -1137,6 +1137,7 @@ $("backup-form").addEventListener("submit", guard(async () => {
   let text = `Added ${n.notes} notes, ${n.tags} tags, ${n.saved_filters} saved filters, ${n.puzzle_attempts} puzzle attempts `
     + `and ${n.analyses} analyses.`;
   if (n.kept_newer) text += ` Kept ${n.kept_newer} that you had edited more recently.`;
+  if (n.repertoire) text += ` Restored ${n.repertoire} repertoire ${n.repertoire === 1 ? "position" : "positions"}.`;
   if (n.studies) {
     text += ` Restored ${n.studies} saved positions.`;
     if (game?.id) {
@@ -1293,7 +1294,7 @@ let clicked = null;
 document.addEventListener("pointerdown", (event) => { clicked = event.target.closest?.("button, a, summary") ?? null; });
 
 document.addEventListener("keydown", (event) => {
-  if ($("blind").open) return;
+  if ($("blind").open || $("recall").open) return;
   const action = shortcutFor(event, {
     view, game: Boolean(game), puzzle: Boolean(game?.puzzle), practice: Boolean(practice()), help: $("shortcuts").open,
     clicked: clicked !== null && clicked === document.activeElement,

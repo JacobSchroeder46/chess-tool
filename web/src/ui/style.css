@@ -380,6 +380,46 @@ header button, header select, #library-bar button { font-size: 14px; }
 .switcher { display: flex; gap: 3px; border: 1px solid var(--line); border-radius: 9px; padding: 3px; background: var(--surface); }
 .switcher button { flex: 1; border: 0; color: var(--muted); font-weight: 550; font-size: 14px; padding: 6px 4px; }
 .switcher button[aria-pressed=true], .switcher button:hover { background: var(--selected); color: var(--accent); }
+#tree-route { margin-bottom: 8px; }
+#tree-route #tree-path { flex: 1 1 155px; margin: 0; }
+#tree-tabs button { flex: 1 0 auto; }
+#rep-message:not(:empty) { padding: 10px 0; color: var(--accent); }
+#tree-repertoire { padding: 16px 0 4px; display: grid; gap: 12px; }
+#tree-repertoire .bar { gap: 7px; }
+#tree-repertoire button, .rep-quick, #save-route { font-size: 14px; }
+.rep-quick, #save-route { color: var(--accent); }
+#rep-position { background: var(--surface); border-radius: 10px; border: 1px solid var(--line); padding: 14px; }
+#rep-position > p { margin: 5px 0; }
+#rep-position summary { font-size: 14px; color: var(--accent); cursor: pointer; }
+#rep-form { display: grid; grid-template-columns: minmax(110px, 1fr) 3fr; align-items: start; gap: 10px; margin-top: 10px; }
+#rep-form label { display: grid; gap: 4px; font-size: 13px; }
+#rep-form textarea { width: 100%; resize: vertical; min-width: 0; }
+#rep-form .bar { grid-column: 1 / -1; }
+#rep-remove { color: var(--bad); }
+#rep-choices { display: flex; flex-wrap: wrap; gap: 5px; }
+#rep-choices:not(:empty) { margin: 10px 0; }
+.rep-choice { width: 100%; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.rep-choice .spacer { min-width: 100px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-play { font-weight: 650; background: var(--selected); border: 0; color: var(--accent); }
+#rep-list { max-height: 280px; overflow: auto; }
+#tree #rep-coverage summary { font-size: 14px; color: var(--accent); cursor: pointer; }
+#rep-departures > p { margin-bottom: 10px; }
+.rep-item { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px; white-space: normal; text-align: left; border: 0; border-radius: 0; }
+.rep-item + .rep-item { border-top: 1px solid var(--line); }
+.rep-item[aria-current], .rep-item:hover { background: var(--selected); }
+.rep-item .hint { white-space: nowrap; }
+#recall { width: min(530px, 98vw); max-width: 98vw; }
+#recall::backdrop { background: var(--bg); }
+#recall-board { margin: 10px auto; max-width: min(100%, 53dvh); touch-action: none; }
+#recall-turn, #recall-status, #recall-count { margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14vh; overflow-y: auto; }
+#recall-input { width: 106px; min-width: 0; flex: 1; }
+#recall-actions { margin-top: 10px; gap: 6px; }
+@media (max-width: 480px) {
+  #tree-tabs button { font-size: 12px; padding: 8px 2px; }
+  #tree-tabs { gap: 0; }
+  #rep-form { grid-template-columns: minmax(0, 1fr); }
+  #recall { padding: 12px; }
+}
 .book { display: grid; gap: 8px; margin: 10px 0; }
 .book input { font-size: 14px; width: 100%; min-width: 0; }
 .book-list { max-height: 380px; overflow-y: auto; }

@@ -52,7 +52,7 @@
   <label>Backup file <input name="file" type="file" accept=".json" required></label>
   <button>Import Backup</button>
   <p id="backup-result" role="status"></p>
-  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle history, reviews, saved practice attempts, notes, tags and saved filters. Keep original PGNs separately. To restore, create the same profile, sync or import its games first, then import the JSON file. Newer edits take priority.</p>
+  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle history, reviews, practice attempts, opening repertoire and recall history, notes, tags and saved filters. Keep original PGNs separately. Create the same profile and sync or import games before restoring game analyses. Your repertoire can be restored on its own. Newer edits take priority.</p>
 </form>
 
 <p id="message" class="panel error" role="alert" hidden></p>
@@ -251,12 +251,41 @@
           </div>
         </div>
         <div>
-          <ol id="tree-path" aria-label="Moves up to this position"></ol>
-          <div class="switcher" role="group" aria-label="Opening explorer">
+          <div class="bar" id="tree-route"><ol id="tree-path" aria-label="Moves up to this position"></ol>
+            <button id="save-route" title="Save each move for your side along this line" hidden>Save line</button></div>
+          <div class="switcher" role="group" aria-label="Opening explorer" id="tree-tabs">
             <button id="browse-book" aria-pressed="true">Book</button>
             <button id="browse-style" aria-pressed="false">For you</button>
             <button id="browse-games" aria-pressed="false">My games</button>
             <button id="browse-engine" aria-pressed="false">Engine</button>
+            <button id="browse-repertoire" aria-pressed="false">Repertoire</button>
+          </div>
+          <p id="rep-message" class="hint" role="status"></p>
+          <div id="tree-repertoire" hidden>
+            <div class="bar">
+              <div><h2 id="rep-heading"></h2><p id="rep-stats" class="hint"></p></div>
+              <span class="spacer"></span><button id="rep-train" class="primary">Train</button>
+            </div>
+            <section id="rep-position">
+              <div class="bar"><strong id="rep-turn"></strong><span class="spacer"></span><button id="rep-here">Train here</button></div>
+              <p class="hint" id="rep-played"></p>
+              <div id="rep-choices"></div>
+              <details id="rep-edit">
+                <summary>Prepare a move</summary>
+                <form id="rep-form">
+                  <label>Move <select id="rep-move" required></select></label>
+                  <label>Plan <textarea id="rep-plan" rows="2" maxlength="2000" placeholder="What should you play for after this move?"></textarea></label>
+                  <div class="bar"><button class="primary">Save move</button><button type="button" id="rep-remove" hidden>Remove</button></div>
+                </form>
+              </details>
+            </section>
+            <div class="bar"><strong>Prepared positions</strong><span class="spacer"></span><button id="rep-export">Export PGN</button></div>
+            <div id="rep-list"></div>
+            <details id="rep-coverage" hidden>
+              <summary>Compare with my games</summary>
+              <div id="rep-departures"></div>
+            </details>
+            <p class="hint">Every saved move counts as a correct answer. Training uses your opponents’ replies where available. Recall measures your first try at each decision.</p>
           </div>
           <div id="tree-book" class="book"></div>
           <div id="tree-style" hidden></div>
@@ -460,6 +489,18 @@
     </div>
   </section>
 </main>
+<dialog id="recall" aria-labelledby="recall-title">
+  <div class="bar"><h2 id="recall-title">Opening recall</h2><span class="spacer"></span><button id="recall-close">Close</button></div>
+  <p id="recall-turn"></p>
+  <div id="recall-board" class="board" role="img"></div>
+  <form class="bar" id="recall-form">
+    <input aria-label="Your prepared move" placeholder="Nf3 or g1f3" id="recall-input" maxlength="12" autocomplete="off" required>
+    <button class="primary">Play</button><button type="button" id="recall-reveal">Reveal</button>
+  </form>
+  <p id="recall-status" role="status"></p>
+  <div id="recall-actions" class="bar"></div>
+  <p class="hint" id="recall-count"></p>
+</dialog>
 <dialog id="blind" aria-labelledby="blind-heading">
   <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
   <p id="blind-prompt"></p>

@@ -2,6 +2,7 @@
 
 import { drawBoard } from "./board.js";
 import { createBook } from "./book.js";
+import { setupRepertoire } from "./repertoire.js";
 import { legalMoves } from "../core/legal.js";
 import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
@@ -13,7 +14,7 @@ let root; // FEN the path starts from; undefined for the normal starting positio
 let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
 let tree = null; // the position shown, as last received
 let picked = null;
-let book, mode = "book", choices = [], context = "", panelRequest = 0;
+let book, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const pawns = (cp) => (cp === null ? "–" : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(2)}`);
@@ -25,7 +26,12 @@ const lineText = (moves) => moves.map((move, i) => numbered(move, i === 0)).join
 export function setUpOpenings(parts) {
   page = parts;
   book = createBook("tree-book", (moves) => goTo([...path, ...moves], root));
-  for (const key of ["book", "style", "games", "engine"]) {
+  repertoire = setupRepertoire({
+    snapshot: () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices }),
+    saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
+    open: () => { mode = "repertoire"; return renderPanel(); },
+  });
+  for (const key of ["book", "style", "games", "engine", "repertoire"]) {
     $("browse-" + key).onclick = guard(() => { mode = key; return renderPanel(); });
   }
   for (const color of ["white", "black"]) {
@@ -55,6 +61,7 @@ export function setUpOpenings(parts) {
 /** Back to the starting position, for another profile. */
 export function resetOpenings() {
   stopExplorer();
+  chosen = "white";
   mode = "book";
   context = "";
   root = undefined;
@@ -121,6 +128,7 @@ export function stopExplorer() {
   panelRequest++;
   treeRequest++;
   reportRequest++;
+  repertoire?.leave();
   core("cancelSuggestions").catch(() => {});
   if (mode === "engine") core("stopLive").catch(() => {});
 }
@@ -146,10 +154,12 @@ async function renderPanel() {
   const mine = ++panelRequest;
   core("cancelSuggestions").catch(() => {});
   core("stopLive").catch(() => {});
-  for (const key of ["book", "style", "games", "engine"]) {
+  for (const key of ["book", "style", "games", "engine", "repertoire"]) {
     $("browse-" + key).setAttribute("aria-pressed", String(mode === key));
     $("tree-" + (key === "games" ? "personal" : key)).hidden = mode !== key;
   }
+  repertoire.position();
+  if (mode === "repertoire") return repertoire.render();
   if (mode === "games") return;
   if (mode === "book") return book(tree.fen);
   const panel = $("tree-" + mode);
@@ -179,10 +189,14 @@ async function renderPanel() {
     play.onclick = guard(() => goTo([...path, pick.moves[0]], root));
     const section = el("section", { className: "advice" }, play,
       hint(pick.reason || "Book alternative"), hint(`${pick.eco} · White eval ${pick.score} · ${pick.loss} cp loss · depth ${pick.depth}`));
+    const head = el("div", { className: "bar" }, play, el("span", { className: "spacer" }), repertoire.saveButton(pick.moves[0]));
+    section.prepend(head);
     if (!i) section.prepend(el("strong", { className: "hint", textContent: pick.fit ? "Recommended for your style" : "Book choice" }));
     if (pick.reply.length) section.append(trail([pick.moves[0], ...pick.reply]));
     panel.append(section);
   }
+  await repertoire.markSaved();
+  if (mine !== panelRequest) return;
   if (!advice.picks.length) panel.append(hint("None of these book choices passed the engine check. Try Engine for alternatives."));
   if (advice.excluded.length) panel.append(hint("Screened out · " + advice.excluded.map((m) => m.san + " (" + m.loss + " cp loss)").join(", ")));
   panel.append(hint(`Stockfish prefers ${advice.best} (${advice.score}). Checked ${advice.checked} book moves at up to depth 13. Lines show engine replies. Moves losing over 60 centipawns or flagged as mistakes are excluded. Scores are estimates.`));
@@ -246,9 +260,14 @@ function renderReport(report) {
   const more = (shown, total) => (shown.length < total ? [hint(`The first ${shown.length} of ${total}.`)] : []);
 
   $("gaps-content").replaceChildren(
-    hint("Early positions, after your opponent's move, that you have answered in three or more ways without a main line. Pick one answer and stick to it."),
+    hint("You played three or more responses here. Save the moves you intend to use, including any deliberate alternatives."),
     ...byResult, ...report.gaps.map((gap) => el("section", { className: "gap" },
-      el("h3", {}, lineButton(gap), el("span", { className: "hint", textContent: ` ${games(gap.games)}, ${gap.responses.length} answers` })),
+      el("h3", {}, lineButton(gap), el("span", { className: "hint", textContent: ` ${games(gap.games)}, ${gap.responses.length} answers` }),
+        el("button", { className: "suggest", textContent: "Prepare →", onclick: guard(async () => {
+          mode = "repertoire";
+          await goTo(gap.path, gap.root);
+          $("tree").scrollIntoView({ block: "start" });
+        }) })),
       table(["Your answer", "Games", "Win / draw / loss %", "Score", "CPL"], gap.responses.map((move) =>
         el("tr", {}, ...cells(el("span", { className: "move", textContent: numbered(move, true) }), `${move.games} (${percent(move.share)})`, resultBar(move), percent(move.score), cpl(move.cpl))))))),
     ...(report.gaps.length ? more(report.gaps, report.total.gaps) : [hint("None found: you answer your opponents' first moves consistently, or there are too few games to tell.")]));
