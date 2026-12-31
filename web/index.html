@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess archive</title>
+<meta name="description" content="Your Chess.com and Lichess games, searchable and analyzed in your own browser.">
+<link rel="icon" href="./piece/wN.svg">
+<link rel="stylesheet" href="./src/ui/style.css">
+</head>
+<body>
+<header>
+  <h1>Chess archive</h1>
+  <label id="profile-picker" hidden>Profile <select id="profile"></select></label>
+  <button id="sync" class="primary" hidden>Sync New Games</button>
+  <span id="sync-state" class="status" role="status"></span>
+  <span class="spacer"></span>
+  <button id="show-import" aria-expanded="false" aria-controls="import-panel" hidden>Lichess and PGN</button>
+  <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
+  <button id="show-new" aria-expanded="false" aria-controls="new-form">New Profile</button>
+</header>
+
+<form id="new-form" class="panel" hidden>
+  <label>Chess.com username <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
+  <button class="primary">Create profile</button>
+  <p class="hint">Your games, notes and analyses are kept in this browser, on this device. Nothing is uploaded: games come straight from Chess.com and Lichess, and Stockfish runs on your computer.</p>
+</form>
+
+<div id="import-panel" class="panel" hidden>
+  <form id="lichess-form">
+    <label>Lichess username <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
+    <button class="primary">Sync from Lichess</button>
+  </form>
+  <form id="pgn-form">
+    <label>PGN file from Chess.com or Lichess <input name="file" type="file" accept=".pgn" required></label>
+    <label>Your name in the file <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
+    <button>Import .pgn</button>
+  </form>
+  <p class="hint">Adds this player's games to the profile. Games that are already here aren't added twice.</p>
+</div>
+
+<form id="backup-form" class="panel" hidden>
+  <button type="button" id="export-data">Export Backup (.json)</button>
+  <label>Backup file <input name="file" type="file" accept=".json" required></label>
+  <button>Import Backup</button>
+  <p id="backup-result" role="status"></p>
+  <p class="hint">Clearing this browser's data for the site deletes everything in it, so export a backup now and then. It covers your notes, tags, saved filters, puzzle history and analyses. To get your games back, sync them again; for games from a PGN file, keep the file. Importing adds to what is here and deletes nothing; of two versions of a note or filter, the one edited last stays.</p>
+</form>
+
+<p id="message" class="panel error" role="alert" hidden></p>
+
+<details id="sync-panel" class="panel" hidden>
+  <summary>Sync log</summary>
+  <pre id="sync-log"></pre>
+</details>
+
+<main id="main" hidden>
+  <section aria-label="Games">
+    <div class="bar" id="saved-bar">
+      <label>Saved filters <select id="saved-filter"></select></label>
+      <button id="show-save" aria-expanded="false" aria-controls="save-form">Save filter</button>
+      <button id="delete-filter" disabled>Delete</button>
+      <form id="save-form" hidden>
+        <input name="name" required maxlength="60" placeholder="Name" aria-label="Name for this filter" autocomplete="off">
+        <button class="primary">Save</button>
+      </form>
+    </div>
+    <form id="filters">
+      <label>Time class <select name="time_class"><option value="">Any</option></select></label>
+      <label>Color <select name="color"><option value="">Any</option><option value="white">White</option><option value="black">Black</option></select></label>
+      <label>Result <select name="result"><option value="">Any</option><option value="win">Win</option><option value="loss">Loss</option><option value="draw">Draw</option></select></label>
+      <label>Period <select id="period"><option value="">Any time</option><option value="last">In the last…</option><option value="dates">Between dates</option></select></label>
+      <span class="group" id="period-last" hidden>
+        <label>Number <input id="period-amount" type="number" min="1" max="9999" value="30"></label>
+        <label>Unit <select id="period-unit"><option value="d">Days</option><option value="m">Months</option><option value="y">Years</option></select></label>
+      </span>
+      <span class="group" id="period-dates" hidden>
+        <label>From <input name="start_date" type="date"></label>
+        <label>To <input name="end_date" type="date"></label>
+      </span>
+      <label title="The newest of the games that match everything else">Last N games <input name="last_games" type="number" min="1" list="sample-sizes" placeholder="All"></label>
+      <datalist id="sample-sizes"><option value="25"><option value="50"><option value="100"><option value="200"></datalist>
+      <label class="wide">Opening or ECO <input name="opening" type="search" list="openings" placeholder="Sicilian, B2, C45" autocomplete="off"></label>
+      <datalist id="openings"></datalist>
+
+      <fieldset data-extra="My clock" hidden>
+        <label>At least <input name="clock_moves" type="number" min="1" max="1000" data-default="20"></label> <span>of my moves with</span>
+        <label>At most <input name="clock_seconds" type="number" min="0" step="any" data-default="60"></label> <span>seconds left</span>
+      </fieldset>
+      <fieldset data-extra="Opponent's rating" hidden>
+        <label>From <input name="opp_rating_min" type="number" min="0" max="5000"></label>
+        <label>To <input name="opp_rating_max" type="number" min="0" max="5000"></label>
+      </fieldset>
+      <fieldset data-extra="Rating difference (theirs minus mine)" hidden>
+        <label>From <input name="rating_diff_min" type="number" min="-5000" max="5000"></label>
+        <label>To <input name="rating_diff_max" type="number" min="-5000" max="5000"></label>
+      </fieldset>
+      <fieldset data-extra="Length in moves" hidden>
+        <label>From <input name="moves_min" type="number" min="0" max="1000"></label>
+        <label>To <input name="moves_max" type="number" min="0" max="1000"></label>
+      </fieldset>
+      <fieldset data-extra="How it ended" hidden>
+        <label>Ended by <select name="termination"><option value="">Any</option><option value="checkmate">Checkmate</option><option value="timeout">Timeout</option><option value="resignation">Resignation</option><option value="draw">Draw</option><option value="abandoned">Abandoned</option></select></label>
+      </fieldset>
+      <fieldset data-extra="Endgame reached" hidden>
+        <label>Endgame <select name="endgame"><option value="">Any</option><option value="K+P">Pawns only</option><option value="R+P">Rooks and pawns</option><option value="opposite_colored_bishops">Opposite-colored bishops</option><option value="tablebase_le_7">Other, 7 pieces or fewer</option></select></label>
+      </fieldset>
+      <fieldset data-extra="Pieces left" hidden>
+        <label>Got down to at most <input name="pieces_max" type="number" min="2" max="32" data-default="7"></label> <span>pieces, with kings and pawns</span>
+      </fieldset>
+      <fieldset data-extra="Opponent" hidden>
+        <label>Username <input name="opponent" type="search" maxlength="100" autocomplete="off" spellcheck="false"></label>
+      </fieldset>
+      <fieldset data-extra="Site" hidden>
+        <label>Site <select name="source"><option value="">Any</option><option value="chesscom">Chess.com</option><option value="lichess">Lichess</option></select></label>
+      </fieldset>
+      <fieldset data-extra="Position" hidden>
+        <label>FEN or Zobrist hash <input name="position" type="search" maxlength="200" autocomplete="off" spellcheck="false"></label>
+      </fieldset>
+      <fieldset data-extra="Clock tags" hidden>
+        <label>Clock tags <select name="has_clk_tags"><option value="">Any</option><option value="true">Present</option><option value="false">Missing</option></select></label>
+      </fieldset>
+      <fieldset data-extra="My tags" hidden>
+        <label>Tag <select name="tag"><option value="">Any</option></select></label>
+      </fieldset>
+
+      <label>More filters <select id="add-filter"></select></label>
+      <button type="button" id="clear">Clear</button>
+    </form>
+    <div class="bar">
+      <strong id="count" role="status"></strong>
+      <span class="spacer"></span>
+      <button id="download">Download Filtered PGN</button>
+      <button id="show-batch" aria-expanded="false" aria-controls="batch-form">Queue Stockfish (Filtered Games)</button>
+    </div>
+    <p id="index-note" class="hint" hidden></p>
+    <form id="batch-form" class="box" hidden>
+      <label>Max games <input name="max_games" type="number" min="1" max="500" value="20" required></label>
+      <label>Depth <input name="depth" type="number" min="6" max="30" required></label>
+      <button class="primary">Start</button>
+      <p class="hint">Analyzes the newest matching games that don't have this depth yet. Each step deeper takes noticeably longer.</p>
+    </form>
+    <div id="batch" class="box" hidden>
+      <progress id="batch-progress" aria-label="Analysis progress"></progress>
+      <span id="batch-text" role="status"></span>
+      <button id="batch-cancel">Cancel</button>
+    </div>
+    <div role="tablist" aria-label="Views">
+      <button role="tab" id="tab-games" data-view="games" aria-controls="games-view" aria-selected="true">Games</button>
+      <button role="tab" id="tab-insights" data-view="insights" aria-controls="insights" aria-selected="false" tabindex="-1">Insights</button>
+      <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1">Trends</button>
+      <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1">Puzzles</button>
+    </div>
+    <div id="games-view" role="tabpanel" aria-labelledby="tab-games">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Players</th><th>Result</th><th>Time</th><th>Opening</th><th title="Your moves with 60 seconds or less left">≤60s</th></tr></thead>
+        <tbody id="games"></tbody>
+      </table>
+    </div>
+    <div class="bar" id="pager">
+      <button id="newer">Newer</button><span id="page"></span><button id="older">Older</button>
+    </div>
+    </div>
+    <div id="insights" role="tabpanel" aria-labelledby="tab-insights" hidden></div>
+    <div id="trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
+      <label class="inline">A new session starts after a break of <input id="session-gap" type="number" min="1" max="1440" value="20"> minutes</label>
+      <div id="trends-content"></div>
+    </div>
+    <div id="puzzles" role="tabpanel" aria-labelledby="tab-puzzles" hidden>
+      <div class="bar">
+        <label class="inline">Show <select id="puzzle-status"><option value="due">Due / Unsolved</option><option value="failed">Failed</option><option value="solved">Solved</option><option value="all">All</option></select></label>
+        <span class="spacer"></span>
+        <span id="puzzle-progress" role="status"></span>
+      </div>
+      <p id="puzzles-text" class="hint"></p>
+      <ol id="puzzle-list"></ol>
+    </div>
+  </section>
+
+  <section id="viewer" aria-label="Selected game">
+    <p id="no-game" class="hint">Select a game to see it on the board.</p>
+    <div id="game" hidden>
+      <div class="board-row">
+        <div id="eval-bar" hidden><div id="eval-fill"></div></div>
+        <div class="board-column">
+          <div class="player" id="top-player"><span class="name"></span><span class="clock"></span></div>
+          <div id="board" role="img"></div>
+          <div class="player" id="bottom-player"><span class="name"></span><span class="clock"></span></div>
+          <input id="scrub" class="full-game" type="range" min="0" value="0" aria-label="Position in game">
+          <div class="controls">
+            <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮</button>
+            <button id="prev" class="full-game" aria-label="Previous move" title="Previous (←)">◀</button>
+            <button id="play" class="full-game">Play</button>
+            <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
+            <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
+            <button id="flip" title="Flip board (F)">Flip</button>
+          </div>
+          <form id="playback" class="playback full-game" aria-label="Playback settings">
+            <label>Mode <select name="mode"><option value="step">Step</option><option value="clock">Real Clock</option></select></label>
+            <label>Speed <select name="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
+            <label title="Shortest time a move stays on screen">Min delay (s) <input name="min" type="number" min="0.02" max="60" step="any" value="0.08"></label>
+            <label title="Longest time a move stays on screen">Max cap (s) <input name="max" type="number" min="0.02" max="600" step="any" value="6"></label>
+          </form>
+          <p id="pace-note" class="hint full-game" hidden></p>
+        </div>
+        <div class="side">
+          <div id="puzzle">
+            <h2 id="puzzle-title"></h2>
+            <p id="puzzle-about" class="hint"></p>
+            <p id="puzzle-result" role="status"></p>
+            <div class="bar">
+              <button id="puzzle-retry" class="primary">Try again</button>
+              <button id="puzzle-show">Show answer</button>
+              <button id="puzzle-next">Next puzzle</button>
+              <button id="puzzle-game">Open full game</button>
+            </div>
+          </div>
+          <p id="meta" class="full-game"></p>
+          <p id="notice" class="hint full-game" hidden></p>
+          <div id="line" class="line full-game" hidden><span id="line-text"></span> <button id="end-line">Back to game</button></div>
+          <div id="promotion" class="line" hidden></div>
+          <ol id="moves" class="full-game"></ol>
+          <p id="position-eval" class="hint full-game"></p>
+          <p id="position-info" class="hint full-game"></p>
+          <button id="find-position" class="full-game">Find games with this position</button>
+          <div class="bar full-game"><label class="inline">Depth <input id="analyse-depth" type="number" min="6" max="30"></label> <button id="analyse">Queue Stockfish (Selected Game)</button> <span id="analysis-state" class="hint" role="status"></span></div>
+        </div>
+      </div>
+      <form id="annotations" class="full-game">
+        <label>Tags, separated by commas <input name="tags" autocomplete="off"></label>
+        <label>Notes <textarea name="note" rows="4" maxlength="20000"></textarea></label>
+        <div class="bar"><button>Save</button> <span id="saved" class="hint" role="status"></span></div>
+      </form>
+    </div>
+  </section>
+</main>
+<footer class="hint">
+  <span id="source" hidden><a id="source-link" rel="noopener noreferrer">Source code</a>.</span>
+  Free software under the <a href="./engine/Copying.txt">GPL</a>. Uses
+  <a href="https://github.com/nmrugg/stockfish.js" rel="noopener noreferrer">Stockfish.js</a> and
+  <a href="https://github.com/niklasf/chessops" rel="noopener noreferrer">chessops</a>.
+</footer>
+<script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>

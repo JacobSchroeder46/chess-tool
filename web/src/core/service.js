@@ -1,0 +1,102 @@
+// The operations the page can ask for. Each corresponds to an endpoint of ui_app.py.
+
+import { Archive } from "./archive.js";
+import { exportUserData, importUserData } from "./backup.js";
+import { checkGuess, insights, puzzles } from "./coaching.js";
+import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
+import { AnalysisQueue, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
+import { legalMoves } from "./legal.js";
+import { trends } from "./trends.js";
+
+const MAX_BATCH = 500;
+
+function checkNumber(value, min, max, name) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} should be a whole number from ${min} to ${max}`);
+  return number;
+}
+const checkDepth = (depth) => checkNumber(depth, 6, 30, "The depth");
+
+/**
+ * db: from openDatabase. createEngine: makes a Stockfish worker. exclusively and
+ * onChange: see Imports and Archive. network: fetch and sleep, replaced in tests.
+ */
+export function createService({ db, createEngine, exclusively, onChange, network = {} }) {
+  const archive = new Archive(db, onChange);
+  const imports = new Imports(archive, exclusively);
+  const analyses = new AnalysisQueue(archive, createEngine);
+
+  const analysisStatus = async (profile, id) => {
+    // Look at the job first: once it says "done", the result is in the database.
+    const job = analyses.status(profile, id);
+    const copy = job && { ...job };
+    return { job: copy, analysis: await archive.getAnalysis(id) };
+  };
+  const batchStatus = (profile) => ({ batch: analyses.batchStatus(profile), default_depth: DEFAULT_DEPTH });
+
+  return {
+    archive, imports, analyses,
+    methods: {
+      profiles: () => archive.listProfiles(),
+      createProfile: (username) => archive.createProfile(username),
+
+      syncChesscom: async (profile) => {
+        const { username } = await archive.get("profiles", profile);
+        return imports.start(profile, "Chess.com", (log) => syncChesscom(archive, profile, username, { ...network, log }));
+      },
+      syncLichess: (profile, player) => {
+        const name = checkUsername(player);
+        return imports.start(profile, "Lichess", async (log) => {
+          const result = await syncLichess(archive, profile, name, { ...network, log });
+          await archive.rememberLichessName(profile, name); // only once it has worked
+          return result;
+        });
+      },
+      importPgn: (profile, player, file) => {
+        const name = checkUsername(player);
+        return imports.start(profile, "PGN file",
+          async (log) => importPgn(archive, profile, name, await file.text(), { log }));
+      },
+      syncStatus: (profile) => imports.status(profile),
+
+      exportUserData: (profile) => exportUserData(archive, profile),
+      importUserData: (profile, data) => importUserData(archive, profile, data),
+
+      facets: (profile) => archive.facets(profile),
+      games: (profile, params, limit, offset) => archive.search(profile, params, limit, offset),
+      gamesPgn: (profile, params) => archive.exportPgn(profile, params),
+      game: (profile, id) => archive.getGame(profile, id),
+      saveAnnotations: (profile, id, note, tags) => archive.saveAnnotations(profile, id, note, tags),
+      legalMoves,
+
+      savedFilters: (profile) => archive.listSavedFilters(profile),
+      saveFilter: (profile, name, params) => archive.saveFilter(profile, name, params),
+      deleteFilter: (profile, name) => archive.deleteFilter(profile, name),
+
+      insights: (profile, params) => insights(archive, profile, params),
+      trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
+      puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
+      checkPuzzle: (profile, answer) => checkGuess(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
+
+      analysisStatus,
+      /** Queue a game, unless it has an analysis of at least this depth. */
+      analyze: async (profile, id, depth) => {
+        depth = checkDepth(depth);
+        const status = await analysisStatus(profile, id);
+        if (status.analysis?.depth >= depth) return { ...status, job: null };
+        return { ...status, job: analyses.add(profile, id, depth) };
+      },
+      batchStatus,
+      analyzeBatch: async (profile, params, maxGames, depth) => {
+        maxGames = checkNumber(maxGames, 1, MAX_BATCH, "The number of games");
+        depth = checkDepth(depth);
+        await analyses.addBatch(profile, await archive.find(profile, params), depth, maxGames);
+        return batchStatus(profile);
+      },
+      cancelAnalysis: (profile) => {
+        analyses.cancel(profile);
+        return batchStatus(profile);
+      },
+    },
+  };
+}

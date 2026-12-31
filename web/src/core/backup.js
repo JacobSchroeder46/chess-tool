@@ -1,0 +1,160 @@
+// Backup of what the player made: notes, tags, saved filters and puzzle history,
+// in the format of user_data.py, so files move between the two versions. This
+// version adds engine analyses, which took this computer a long time to make;
+// the Python version ignores them.
+//
+// Importing merges: nothing is deleted, and of two notes or filters the one
+// edited last stays.
+
+import { cleanTags, nowIso } from "./archive.js";
+import { done, startingWith, transact } from "./db.js";
+import { cleanFilters } from "./filters.js";
+import { readBoards } from "./pgn.js";
+import { RESULTS } from "./puzzle-history.js";
+import { gradeGame } from "./quality.js";
+
+const FORMAT = "chess-archive-user-data", VERSION = 1;
+
+export async function exportUserData(archive, profile) {
+  const games = new Map((await archive.games(profile)).map((game) => [game.id, game]));
+  const [{ username }, annotations, filters, attempts, analyses] = await transact(
+    archive.db, ["profiles", "notes_tags", "saved_filters", "puzzle_history", "analyses"], "readonly", (tx) => Promise.all([
+      done(tx.objectStore("profiles").get(profile)),
+      done(tx.objectStore("notes_tags").index("profile").getAll(profile)),
+      done(tx.objectStore("saved_filters").getAll(startingWith(profile))),
+      done(tx.objectStore("puzzle_history").getAll(startingWith(profile))),
+      done(tx.objectStore("analyses").index("profile").getAll(profile)),
+    ]));
+  // Games are named by their address: ids differ from one database to the next.
+  const address = (id) => ({ url: games.get(id).url ?? null, uuid: games.get(id).uuid ?? null });
+  const byTime = (a, b) => games.get(a.game_id).sort_time - games.get(b.game_id).sort_time;
+  return {
+    format: FORMAT, version: VERSION, username, exported_at: nowIso(),
+    games: annotations.sort(byTime).map((item) => ({
+      ...address(item.game_id), note: item.note, note_updated_at: item.updated_at, tags: item.tags,
+    })),
+    saved_filters: filters.map(({ name, params, saved_at }) => ({ name, params, saved_at })),
+    puzzle_attempts: attempts.sort((a, b) => a.attempted_at - b.attempted_at)
+      .map(({ position, result, attempted_at, time_taken_ms }) => ({ position, result, attempted_at, time_taken_ms })),
+    analyses: analyses.sort(byTime).map(({ game_id, pgn_sha256, engine, depth, created_at, capped, rows }) => ({
+      ...address(game_id), pgn_sha256, engine, depth, created_at, capped,
+      // Only what the engine said; the grades follow from it.
+      scores: rows.map((row) => [row.eval_cp, row.mate_in, row.best_move_uci, row.best_line]),
+    })),
+  };
+}
+
+// --- Checking a file -------------------------------------------------------
+
+const isText = (value, max) => typeof value === "string" && value.length <= max;
+const isTextOrNull = (value, max) => value === undefined || value === null || isText(value, max);
+const isWhole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const isWholeOrNull = (value) => value === null || isWhole(value, -1e6, 1e6);
+
+const CHECKS = {
+  games: (item) => isTextOrNull(item.url, 500) && isTextOrNull(item.uuid, 100) && isTextOrNull(item.note, 20_000)
+    && isTextOrNull(item.note_updated_at, 40) && Array.isArray(item.tags ?? []) && (item.tags ?? []).every((tag) => isText(tag, 50)),
+  saved_filters: (item) => isText(item.name, 60) && item.name.trim() !== "" && isText(item.saved_at, 40)
+    && typeof item.params === "object" && item.params !== null && Boolean(cleanFilters(item.params)),
+  puzzle_attempts: (item) => isText(item.position, 120) && item.position !== "" && RESULTS.includes(item.result)
+    && Number.isFinite(item.attempted_at) && item.attempted_at > 0
+    && (item.time_taken_ms === undefined || item.time_taken_ms === null || isWhole(item.time_taken_ms, 0, 1e12)),
+  analyses: (item) => isTextOrNull(item.url, 500) && isTextOrNull(item.uuid, 100) && isText(item.pgn_sha256, 64)
+    && isText(item.engine, 100) && isWhole(item.depth, 1, 100) && isText(item.created_at, 40) && isWhole(item.capped, 0, 1e6)
+    && Array.isArray(item.scores) && item.scores.every((score) => Array.isArray(score) && isWholeOrNull(score[0])
+      && isWholeOrNull(score[1]) && isTextOrNull(score[2], 5) && isTextOrNull(score[3], 200)),
+};
+
+/** Throws unless this is a complete backup file. */
+function checkBackup(data) {
+  if (data?.format !== FORMAT) throw new Error("That file isn't a user data backup.");
+  if (data.version !== VERSION) throw new Error(`This backup has version ${data.version}, which this app can't read.`);
+  for (const [part, check] of Object.entries(CHECKS)) {
+    if (part === "analyses" && data[part] === undefined) continue; // from the Python version
+    if (!Array.isArray(data[part])) throw new Error(`The backup is damaged: it has no ${part}.`);
+    data[part].forEach((item, i) => {
+      let good = false, reason = "";
+      try { good = typeof item === "object" && item !== null && check(item); } catch (error) { reason = ` (${error.message})`; }
+      if (!good) throw new Error(`The backup is damaged: item ${i + 1} of ${part} isn't valid${reason}.`);
+    });
+  }
+}
+
+// --- Importing -------------------------------------------------------------
+
+const sorted = (params) => JSON.stringify(Object.entries(params).sort());
+
+/** Merge a backup file and count what it added. */
+export async function importUserData(archive, profile, data) {
+  checkBackup(data);
+  const counts = { notes: 0, tags: 0, saved_filters: 0, puzzle_attempts: 0, analyses: 0, kept_newer: 0, unknown_games: 0 };
+  const uuids = new Map(), urls = new Map();
+  for (const game of await archive.games(profile)) {
+    if (game.uuid) uuids.set(game.uuid, game);
+    if (game.url) urls.set(game.url, game);
+  }
+  const unknown = new Set();
+  const find = (item) => {
+    const game = uuids.get(item.uuid) ?? urls.get(item.url);
+    if (!game) unknown.add(item.uuid ?? item.url);
+    return game;
+  };
+
+  // Grading an analysis needs the game's moves, so prepare them before the transaction.
+  const analyses = [];
+  for (const item of data.analyses ?? []) {
+    const game = find(item);
+    if (!game || game.pgn_sha256 !== item.pgn_sha256) continue;
+    const { boards, ucis } = readBoards((await archive.get("pgns", game.id)).pgn);
+    if (!boards.length || boards.length !== item.scores.length) continue;
+    const scores = item.scores.map(([cp, mate, best, line]) => ({ cp, mate, best: best ?? null, line: line ?? null }));
+    const { pgn_sha256, engine, depth, created_at, capped } = item;
+    analyses.push({ game_id: game.id, profile, pgn_sha256, engine, depth, created_at, capped, rows: gradeGame(boards, ucis, scores) });
+  }
+
+  await transact(archive.db, ["notes_tags", "saved_filters", "puzzle_history", "analyses"], "readwrite", async (tx) => {
+    for (const item of data.games) {
+      const game = find(item);
+      if (!game) continue;
+      const store = tx.objectStore("notes_tags");
+      const old = await done(store.get(game.id)) ?? { game_id: game.id, profile, note: null, updated_at: null, tags: [] };
+      const tags = cleanTags([...old.tags, ...item.tags ?? []]);
+      const record = { ...old, tags };
+      counts.tags += tags.length - old.tags.length;
+      if (item.note?.trim() && item.note !== old.note) {
+        const updated_at = item.note_updated_at ?? "";
+        if (old.note && (old.updated_at ?? "") >= updated_at) {
+          counts.kept_newer++;
+        } else {
+          Object.assign(record, { note: item.note, updated_at });
+          counts.notes++;
+        }
+      }
+      if (record.note || tags.length) store.put(record);
+    }
+    for (const item of data.saved_filters) {
+      const store = tx.objectStore("saved_filters");
+      const name = item.name.trim(), params = cleanFilters(item.params);
+      const old = await done(store.get([profile, name.toLowerCase()]));
+      if (old && sorted(old.params) === sorted(params)) continue;
+      if (old && old.saved_at >= item.saved_at) { counts.kept_newer++; continue; }
+      store.put({ profile, key: name.toLowerCase(), name, params, saved_at: item.saved_at });
+      counts.saved_filters++;
+    }
+    for (const { position, result, attempted_at, time_taken_ms = null } of data.puzzle_attempts) {
+      const store = tx.objectStore("puzzle_history");
+      if (await done(store.getKey([profile, position, attempted_at]))) continue;
+      store.put({ profile, position, result, attempted_at, time_taken_ms });
+      counts.puzzle_attempts++;
+    }
+    for (const run of analyses) {
+      const store = tx.objectStore("analyses");
+      if (await done(store.getKey([run.game_id, run.depth]))) continue;
+      store.put(run);
+      counts.analyses++;
+    }
+  });
+  counts.unknown_games = unknown.size;
+  archive.changed(profile);
+  return counts;
+}

@@ -1,0 +1,66 @@
+// Small helpers for building the page, used by all of its parts.
+
+export const $ = (id) => document.getElementById(id);
+
+// All text goes through textContent: notes and PGN data must never become HTML.
+export function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+export function showError(error) {
+  if (error) console.error(error);
+  $("message").textContent = error ? error.message || String(error) : "";
+  $("message").hidden = !error;
+}
+
+// Run an event handler and show anything that goes wrong.
+export const guard = (fn) => async (event) => {
+  event?.preventDefault?.();
+  showError(null);
+  try { await fn(event); } catch (error) { showError(error); }
+};
+
+export const formatDate = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-CA") : "unknown");
+export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export const SITES = { chesscom: "Chess.com", lichess: "Lichess" };
+
+// --- Statistics ------------------------------------------------------------
+
+export const percent = (value) => (value === null ? "–" : `${Math.round(value)}%`);
+export const heading = (text) => el("h2", { textContent: text });
+export const hint = (text) => el("p", { className: "hint", textContent: text });
+export const focus = (text) => el("p", { className: "focus", textContent: text });
+
+export const tiles = (values) => el("div", { className: "tiles" }, ...Object.entries(values).map(([label, value]) =>
+  el("div", { className: "tile" }, el("span", { textContent: label }), el("strong", { textContent: value }))));
+
+export function table(headers, rows) {
+  return el("div", { className: "table-wrap" }, el("table", { className: "stats" },
+    el("thead", {}, el("tr", {}, ...headers.map((text) => el("th", { textContent: text })))),
+    el("tbody", {}, ...rows)));
+}
+
+export const cells = (...values) => values.map((value) => (value instanceof Node ? el("td", {}, value) : el("td", { textContent: value })));
+
+export const resultLegend = () => el("p", { className: "legend hint" }, ...["win", "draw", "loss"].flatMap((key) =>
+  [el("span", { className: `swatch ${key}` }), `${capital(key)} `]));
+
+export function resultBar(r) {
+  const parts = ["win", "draw", "loss"].filter((key) => r[key]);
+  const bar = el("span", { className: "result-bar" }, ...parts.map((key) => {
+    const part = el("span", { className: `part ${key}` });
+    part.style.flexGrow = r[key];
+    return part;
+  }));
+  bar.setAttribute("aria-hidden", "true");
+  return el("div", { className: "result", title: `Win ${percent(r.win)}, draw ${percent(r.draw)}, loss ${percent(r.loss)}` }, bar,
+    el("span", { textContent: r.games ? [r.win, r.draw, r.loss].map(Math.round).join(" / ") : "–" }));
+}
+
+export function rateBar(value, max, text) {
+  const fill = el("span", { className: "rate-fill" });
+  fill.style.width = `${max ? (100 * value) / max : 0}%`;
+  return el("div", { className: "rate" }, el("span", { className: "rate-track" }, fill), el("span", { textContent: text }));
+}

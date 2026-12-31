@@ -1,0 +1,42 @@
+# Private data: profiles, databases, exported games and backups
+/profiles/
+*.db
+*.db-*
+*.sqlite*
+*.pgn
+export/
+exports/
+chesscom_export/
+sync_state.json
+pgn_issues.log
+*_user_data*.json
+
+# Dependencies and build output
+node_modules/
+web/dist/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Stockfish and other programs, and its networks
+*.exe
+*.nnue
+/stockfish*/
+/engines/
+
+# Local settings and leftovers
+.env
+.env.*
+.dev.vars
+.wrangler/
+.claude/
+.vscode/
+.idea/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# Private notes
+chess_tool_master_roadmap_50_new_ideas.md

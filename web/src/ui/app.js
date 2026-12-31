@@ -1,0 +1,1064 @@
+// The page: list, filters, board and playback. Ported from static/app.js of the
+// Python version; core() takes the place of its requests to the server.
+
+import { SOURCE_REPO_URL } from "../config.js";
+import { core, started } from "./core.js";
+import { $, SITES, capital, el, formatDate, guard, showError } from "./dom.js";
+import { renderInsights } from "./insights.js";
+import { guessMove, loadPuzzles, setUpPuzzles } from "./puzzles.js";
+import { renderTrends } from "./trends.js";
+
+const PAGE_SIZE = 50;
+const LOW_CLOCK = 60;
+
+let profiles = [];
+let profile = null;        // key of the selected profile: its username in lower case
+let offset = 0;
+let game = null;           // the open game, as sent by the core worker, or a puzzle in the same shape
+let ply = 0;               // position shown: 0 is the start
+let flipped = false;
+let line = null;           // moves tried on the board: [{san, fen, from, to}]
+let legal = [];            // legal moves in the position shown
+let picked = null;         // square picked up
+let playTimer = null;      // the timer for the next move; null when paused
+let shownAt = 0;           // when the current position came up during playback
+let facets = {};           // counts and filter values
+let annotationsDirty = false;
+
+// --- Helpers ---------------------------------------------------------------
+
+// Offer a file made in the browser as a download.
+function saveFile(blob, name) {
+  const link = el("a", { href: URL.createObjectURL(blob), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+const today = () => new Date().toLocaleDateString("en-CA");
+const profileName = () => profiles.find((p) => p.key === profile).username;
+
+function formatClock(seconds) {
+  if (seconds === null || seconds === undefined) return "";
+  const days = Math.floor(seconds / 86400), hours = Math.floor(seconds / 3600);
+  if (days) return `${days}d ${hours % 24}h`;
+  const two = (n) => String(n).padStart(2, "0");
+  const minutes = Math.floor(seconds / 60) % 60;
+  const tenths = Math.floor(seconds * 10 + 1e-6) / 10 % 60;
+  const secs = seconds < 20 ? tenths.toFixed(1).padStart(4, "0") : two(Math.floor(seconds) % 60);
+  return hours ? `${hours}:${two(minutes)}:${secs}` : `${minutes}:${secs}`;
+}
+
+function formatTimeControl(value) {
+  const daily = /^1\/(\d+)$/.exec(value);
+  if (daily) return `${daily[1] / 86400}d/move`;
+  const live = /^(\d+)(?:\+(\d+))?$/.exec(value);
+  if (!live) return value;
+  const base = live[1] >= 60 ? `${+(live[1] / 60).toFixed(1)}` : `${live[1]}s`;
+  return live[2] ? `${base}+${live[2]}` : `${base} min`.replace("s min", "s");
+}
+
+// In daily games [%clk] is the time spent on a move; in live games, the time left.
+const isLow = (seconds) => game.time_class !== "daily" && seconds <= LOW_CLOCK;
+
+// --- Profiles --------------------------------------------------------------
+
+function togglePanel(button, form, show) {
+  form.hidden = !show;
+  button.setAttribute("aria-expanded", String(show));
+  if (show) form.querySelector("input").focus();
+}
+
+async function loadProfiles(select) {
+  profiles = await core("profiles");
+  const known = (key) => profiles.some((p) => p.key === key);
+  const wanted = [select, localStorage.getItem("profile"), profiles[0]?.key].find((key) => key && known(key));
+  $("profile").replaceChildren(...profiles.map((p) => el("option", { value: p.key, textContent: p.username })));
+  for (const id of ["profile-picker", "sync", "show-import", "show-backup", "main"]) $(id).hidden = !wanted;
+  if (!wanted) return togglePanel($("show-new"), $("new-form"), true);
+  $("profile").value = wanted;
+  await openProfile(wanted);
+}
+
+async function openProfile(key) {
+  profile = key;
+  localStorage.setItem("profile", key);
+  const { username, lichess_username: lichess } = profiles.find((p) => p.key === key);
+  for (const id of ["lichess-form", "pgn-form", "backup-form"]) $(id).reset();
+  $("lichess-form").elements.username.value = lichess;
+  $("pgn-form").elements.username.value = username;
+  $("backup-result").textContent = "";
+  closeGame();
+  setFilters({});
+  showSaved([]);
+  renderSync(null);
+  await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
+  pollSync(key);
+  pollBatch(key);
+}
+
+// --- Sync ------------------------------------------------------------------
+
+function renderSync(job) {
+  const busy = job && (job.state === "running" || job.state === "indexing");
+  for (const button of [$("sync"), ...$("import-panel").querySelectorAll("button")]) button.disabled = Boolean(busy);
+  const status = $("sync-state");
+  status.dataset.state = job ? job.state : "";
+  if (!job || job.state === "idle") {
+    status.textContent = "";
+    $("sync-panel").hidden = true;
+    return;
+  }
+  const found = job.index ? `: ${job.index.new} new, ${job.index.changed} changed` : "";
+  status.textContent = {
+    running: job.source === "PGN file" ? "Reading the PGN file…" : `Syncing with ${job.source}…`,
+    indexing: "Indexing positions…",
+    done: `${job.source}: complete${found}`,
+    incomplete: `${job.source}: INCOMPLETE${found}. Some games are missing; sync again to continue.`,
+    failed: `${job.source}: failed. ${job.error || "See the log."}`,
+  }[job.state];
+  const log = $("sync-log");
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  log.textContent = job.lines.join("\n");
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  $("sync-panel").hidden = false;
+  $("sync-panel").open = job.state !== "done";  // keep the log in view unless all went well
+}
+
+let syncPoll = 0;
+async function pollSync(key, refresh = false) {
+  const mine = ++syncPoll;  // a newer poll replaces this one
+  while (mine === syncPoll && key === profile) {
+    let job;
+    try {
+      job = await core("syncStatus", key);
+    } catch (error) {
+      if (mine === syncPoll) { showError(error); $("sync").disabled = false; }
+      return;
+    }
+    if (mine !== syncPoll) return;
+    renderSync(job);
+    if (job.state !== "running" && job.state !== "indexing") {
+      if (refresh) await Promise.all([loadFacets(), loadView()]).catch(showError);
+      return;
+    }
+    refresh = true;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+async function startSync(method, ...args) {
+  const key = profile;
+  renderSync(await core(method, key, ...args));
+  // Very short syncs may be over before the first poll, so always refresh.
+  await pollSync(key, true);
+}
+
+// --- Filters and list ------------------------------------------------------
+
+const extras = [...document.querySelectorAll("#filters [data-extra]")];
+
+function filterParams() {
+  const params = {};
+  for (const [name, value] of new FormData($("filters"))) if (value.trim()) params[name] = value.trim();
+  if ($("period").value === "last" && $("period-amount").value) {
+    params.last_period = $("period-amount").value + $("period-unit").value;
+  }
+  return params;
+}
+
+// Show a saved set of filters; {} clears them all.
+function setFilters(params) {
+  const form = $("filters");
+  form.reset();
+  for (const [name, value] of Object.entries(params)) if (form.elements[name]) form.elements[name].value = value;
+  if (params.last_period) {
+    $("period-amount").value = params.last_period.slice(0, -1);
+    $("period-unit").value = params.last_period.slice(-1);
+  }
+  $("period").value = params.last_period ? "last" : params.start_date || params.end_date ? "dates" : "";
+  for (const extra of extras) extra.hidden = !fields(extra).some((field) => field.name in params);
+  updateFilterControls();
+  offset = 0;
+}
+
+const fields = (parent) => [...parent.querySelectorAll("input, select")];
+
+function updateFilterControls() {
+  const period = $("period").value;
+  $("period-last").hidden = period !== "last";
+  $("period-dates").hidden = period !== "dates";
+  if (period !== "dates") for (const field of fields($("period-dates"))) field.value = "";
+  $("add-filter").replaceChildren(el("option", { value: "", textContent: "Add…" }),
+    ...extras.filter((extra) => extra.hidden).map((extra) => el("option", { textContent: extra.dataset.extra })));
+  $("add-filter").disabled = extras.every((extra) => !extra.hidden);
+}
+
+function addExtra(name) {
+  const extra = extras.find((item) => item.dataset.extra === name);
+  extra.hidden = false;
+  for (const field of fields(extra)) if (field.dataset.default) field.value = field.dataset.default;
+  updateFilterControls();
+  fields(extra)[0].focus();
+}
+
+function removeExtra(extra) {
+  for (const field of fields(extra)) field.value = "";
+  extra.hidden = true;
+  updateFilterControls();
+}
+
+for (const extra of extras) {
+  const remove = el("button", { type: "button", className: "remove", textContent: "×", title: "Remove this filter" });
+  remove.setAttribute("aria-label", `Remove filter: ${extra.dataset.extra}`);
+  remove.addEventListener("click", () => { removeExtra(extra); refilter(); });
+  extra.prepend(el("legend", { textContent: extra.dataset.extra }));
+  extra.append(remove);
+}
+
+// --- Saved filters ---------------------------------------------------------
+
+let saved = [];
+
+function showSaved(filters, selected = "") {
+  saved = filters;
+  $("saved-filter").replaceChildren(el("option", { value: "", textContent: filters.length ? "Choose…" : "None yet" }),
+    ...filters.map((f) => el("option", { value: f.name, textContent: f.name })));
+  $("saved-filter").value = selected;
+  $("delete-filter").disabled = !selected;
+}
+
+async function loadSavedFilters() {
+  const key = profile;
+  const filters = await core("savedFilters", key);
+  if (key === profile) showSaved(filters);
+}
+
+function fillSelect(select, values) {
+  const current = select.value;
+  select.replaceChildren(el("option", { value: "", textContent: "Any" }),
+    ...values.map((v) => el("option", { value: v, textContent: v })));
+  select.value = values.includes(current) ? current : "";
+}
+
+async function loadFacets() {
+  const key = profile;
+  const data = await core("facets", key);
+  if (key !== profile) return;
+  facets = data;
+  fillSelect($("filters").elements.time_class, data.time_classes);
+  fillSelect($("filters").elements.tag, data.tags);
+  $("openings").replaceChildren(...data.openings.map((value) => el("option", { value })));
+}
+
+let listRequest = 0;
+async function loadGames() {
+  const mine = ++listRequest;
+  const params = filterParams();
+  const data = await core("games", profile, params, PAGE_SIZE, offset);
+  if (mine !== listRequest) return;  // filters changed meanwhile
+
+  const { total, games } = data;
+  $("count").textContent = `${total.toLocaleString()} ${total === 1 ? "game" : "games"}`;
+  $("download").disabled = total === 0;
+  $("games").replaceChildren(...games.map(gameRow));
+  // These filters only know the games whose positions are indexed.
+  const partial = facets.positions_indexed < facets.games && ["position", "endgame", "pieces_max"].some((name) => name in params);
+  $("index-note").hidden = !partial;
+  $("index-note").textContent = partial ? `Only ${facets.positions_indexed.toLocaleString()} of ${facets.games.toLocaleString()} `
+    + "games have their positions indexed, so others are missing here. Sync to index the rest." : "";
+  if (!total) {
+    const text = Object.keys(params).length ? "No games match these filters." : "No games yet. Use Sync New Games to download them.";
+    $("games").append(el("tr", {}, el("td", { colSpan: 6, className: "hint", textContent: text })));
+  }
+  $("pager").hidden = total <= PAGE_SIZE;
+  $("page").textContent = `${offset + 1}–${offset + games.length} of ${total.toLocaleString()}`;
+  $("newer").disabled = offset === 0;
+  $("older").disabled = offset + games.length >= total;
+}
+
+// Only addresses of the two sites become links: they come from downloaded data.
+function siteLink(g, text) {
+  if (!/^https:\/\/((www\.)?chess\.com|lichess\.org)\//.test(g.url || "")) return "";
+  return el("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", textContent: text });
+}
+
+function gameRow(g) {
+  const side = (c) => `${g[c]}${g[`${c}_rating`] ? ` (${g[`${c}_rating`]})` : ""}`;
+  const players = el("td", {}, el("button", { className: "open", textContent: `${side("white")} – ${side("black")}` }));
+  if (g.rules !== "chess") players.append(" ", el("span", { className: "tag", textContent: g.rules }));
+  for (const tag of g.tags) players.append(" ", el("span", { className: "tag", textContent: tag }));
+  const link = siteLink(g, SITES[g.source]);
+  if (link) link.addEventListener("click", (event) => event.stopPropagation());
+  const row = el("tr", {},
+    el("td", {}, formatDate(g.end_time), el("div", {}, link)),
+    players,
+    el("td", {}, el("span", { className: g.result || "", textContent: capital(g.result || "?") }),
+      el("div", { className: "hint", textContent: g.result_detail || "" })),
+    el("td", { textContent: `${capital(g.time_class)} ${formatTimeControl(g.time_control)}` }),
+    el("td", { textContent: [g.eco, g.opening].filter(Boolean).join(" ") }),
+    el("td", { textContent: g.has_clk && g.time_class !== "daily" ? g.low_clock_moves : "–" }));
+  row.dataset.id = g.id;
+  row.classList.toggle("selected", game?.id === g.id);
+  row.addEventListener("click", guard(() => openGame(g.id, g.match_ply)));
+  return row;
+}
+
+// --- Selected game ---------------------------------------------------------
+
+function closeGame() {
+  game = null;
+  annotationsDirty = false;
+  gameRequest++;  // drop answers still on their way
+  legalRequest++;
+  stopPlaying();
+  $("game").hidden = true;
+  $("no-game").hidden = false;
+}
+
+const leaveGame = () => !annotationsDirty || confirm("Discard the unsaved notes on this game?");
+
+let gameRequest = 0;
+async function openGame(id, startPly = 0) {
+  if (game?.id !== id && !leaveGame()) return;
+  const mine = ++gameRequest;
+  const data = await core("game", profile, id);
+  if (mine !== gameRequest) return;
+  showOnBoard(data);
+
+  const link = siteLink(game, `Open on ${SITES[game.source]}`);
+  $("meta").replaceChildren(
+    `${formatDate(game.end_time)} · ${capital(game.time_class)} ${formatTimeControl(game.time_control)}`
+    + ` · ${capital(game.result || "unknown result")}${game.result_detail ? ` (${game.result_detail})` : ""} `, link);
+
+  const notices = [];
+  if (game.warning) notices.push(game.warning);
+  if (!game.has_clk) {
+    notices.push(game.time_class === "daily"
+      ? `No clock times: ${SITES[game.source]} usually leaves them out of daily games.`
+      : "No clock times were recorded for this game.");
+  } else if (game.time_class === "daily") {
+    notices.push("Times shown are the time spent on each move: that is what is recorded for daily games.");
+  }
+  $("notice").textContent = notices.join(" ");
+  $("notice").hidden = !notices.length;
+
+  $("annotations").tags.value = game.tags.join(", ");
+  $("annotations").note.value = game.note;
+  $("saved").textContent = "";
+  $("scrub").max = game.moves.length;
+  setUpPlayback();
+  renderMoves();
+  show(startPly);
+  pollAnalysis(id);
+}
+
+function showOnBoard(data) {
+  stopPlaying();
+  game = data;
+  flipped = game.color === "black";
+  line = null;
+  annotationsDirty = false;
+  for (const row of $("games").rows) row.classList.toggle("selected", Number(row.dataset.id) === game.id);
+  $("no-game").hidden = true;
+  $("game").hidden = false;
+  $("game").classList.toggle("puzzle", Boolean(game.puzzle));
+}
+
+const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
+const moveGrade = (index) => game.analysis?.evals[index]?.tags[0];
+
+// "Blunder, missed win: lost 254 centipawns", or "" for a fine move.
+function describeGrade(index) {
+  const evaluation = game.analysis?.evals[index];
+  if (!evaluation?.tags.length) return "";
+  return `${capital(evaluation.tags.join(", ").replaceAll("_", " "))}: lost ${evaluation.cpl} centipawns`;
+}
+
+function renderMoves() {
+  const rows = [];
+  game.moves.forEach((move, index) => {
+    let row = rows.at(-1);
+    if (!row || move.color === "white") {
+      row = el("li", {}, el("span", { className: "number", textContent: `${move.number}.` }));
+      if (move.color === "black") row.append(el("span", { textContent: "…" }));  // Black moved first
+      rows.push(row);
+    }
+    const button = el("button", { type: "button", textContent: move.san });
+    if (move.clock !== null) {
+      button.append(el("small", {
+        textContent: formatClock(move.clock), className: isLow(move.clock) ? "low" : "",
+      }));
+    }
+    if (game.index?.novelty_ply === index + 1) {
+      button.append(el("small", { className: "new", textContent: "new", title: "First position not in your earlier games" }));
+    }
+    const mark = MARKS[moveGrade(index + 1)];
+    if (mark) button.append(el("small", { className: "mark", textContent: mark }));
+    button.title = [describeGrade(index + 1), move.spent !== null ? `Took ${formatClock(move.spent)}` : ""].filter(Boolean).join(". ");
+    button.dataset.ply = index + 1;
+    button.addEventListener("click", () => { stopPlaying(); show(index + 1); });
+    row.append(button);
+  });
+  $("moves").replaceChildren(...rows);
+}
+
+// --- Board -----------------------------------------------------------------
+
+function parseFen(fen) {
+  const squares = {};
+  // Crazyhouse adds pockets in [brackets] and marks promoted pieces with "~".
+  const ranks = fen.split(" ")[0].replace(/\[.*\]/, "").replace(/~/g, "").split("/");
+  ranks.slice(0, 8).forEach((rank, r) => {
+    let file = 0;
+    for (const char of rank) {
+      if (/\d/.test(char)) { file += Number(char); continue; }
+      const color = char === char.toUpperCase() ? "w" : "b";
+      squares["abcdefgh"[file++] + (8 - r)] = color + char.toUpperCase();
+    }
+  });
+  return squares;
+}
+
+const shownFen = () => (line ? line.at(-1).fen : game.fens[ply]);
+const shownMove = () => (line ? line.at(-1) : game.moves[ply - 1]);
+
+function show(newPly) {
+  line = null;
+  ply = Math.max(0, Math.min(game.moves.length, newPly));
+  renderPosition();
+}
+
+function markCurrentMove() {
+  for (const button of $("moves").querySelectorAll("button")) {
+    const current = Number(button.dataset.ply) === ply;
+    button.classList.toggle("current", current);
+    if (current) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+    // Scroll only the list; scrollIntoView would also move the page.
+    if (current) $("moves").scrollTop = button.offsetTop - $("moves").offsetTop - $("moves").clientHeight / 2;
+  }
+  if (!ply) $("moves").scrollTop = 0;
+}
+
+function renderPosition() {
+  picked = null;
+  legal = [];
+  $("promotion").hidden = true;
+  $("board").hidden = !game.fens.length;
+  renderBoard();
+  renderPlayers();
+  renderEval();
+  renderPositionInfo();
+
+  $("scrub").value = ply;
+  $("scrub").disabled = !game.moves.length;
+  $("first").disabled = $("prev").disabled = ply === 0 && !line;
+  $("next").disabled = $("last").disabled = ply === game.moves.length || Boolean(line);
+  $("play").disabled = !game.moves.length;
+  markCurrentMove();
+  $("line").hidden = !line;
+  if (line) $("line-text").textContent = `Trying: ${line.map((m) => m.san).join(" ")}`;
+  loadLegal();
+}
+
+function renderBoard() {
+  if (!game.fens.length) return;
+  const pieces = parseFen(shownFen());
+  const move = shownMove();
+  const targets = new Set(legal.filter((m) => m.from === picked).map((m) => m.to));
+  const files = flipped ? "hgfedcba" : "abcdefgh";
+  const ranks = flipped ? "12345678" : "87654321";
+  const squares = [];
+  for (const rank of ranks) {
+    for (const file of files) {
+      const name = file + rank;
+      const dark = ("abcdefgh".indexOf(file) + Number(rank)) % 2 === 1;
+      const square = el("div", { className: `square ${dark ? "dark" : "light"}` });
+      square.classList.toggle("moved", Boolean(move) && (move.from === name || move.to === name));
+      square.classList.toggle("picked", picked === name);
+      square.classList.toggle("target", targets.has(name));
+      if (pieces[name]) square.append(el("img", { src: `./piece/${pieces[name]}.svg`, alt: "", draggable: false }));
+      if (file === files[0]) square.append(el("span", { className: "coord rank", textContent: rank }));
+      if (rank === ranks[7]) square.append(el("span", { className: "coord file", textContent: file }));
+      square.dataset.square = name;
+      squares.push(square);
+    }
+  }
+  $("board").replaceChildren(...squares);
+  $("board").setAttribute("aria-label", move ? `Position after ${move.san}` : "Starting position");
+}
+
+function renderPlayers() {
+  for (const [id, color] of [["top-player", flipped ? "white" : "black"], ["bottom-player", flipped ? "black" : "white"]]) {
+    const rating = game[`${color}_rating`];
+    $(id).querySelector(".name").textContent = `${game[color]}${rating ? ` (${rating})` : ""}`;
+    const last = game.moves.slice(0, ply).findLast((m) => m.color === color && m.clock !== null);
+    const clock = $(id).querySelector(".clock");
+    const spent = game.time_class === "daily" ? "spent " : "";
+    clock.textContent = last ? spent + formatClock(last.clock) : game.has_clk ? "" : "no clock";
+    clock.classList.toggle("low", Boolean(last) && isLow(last.clock));
+  }
+}
+
+// --- Trying moves ----------------------------------------------------------
+
+let legalRequest = 0;
+async function loadLegal() {
+  const mine = ++legalRequest;
+  if (game.puzzle && line && !game.over) return;  // one answer at a time
+  if (!game.variant || playTimer) return;
+  await new Promise((resolve) => setTimeout(resolve, 120));  // skip positions scrubbed past
+  if (mine !== legalRequest) return;
+  const moves = await core("legalMoves", shownFen(), game.variant, game.chess960).catch(() => []);
+  if (mine === legalRequest) legal = moves;
+}
+
+function clickSquare(name) {
+  const options = legal.filter((m) => m.from === picked && m.to === name);
+  if (options.length === 1) return tryMove(options[0]);
+  if (options.length > 1) {
+    $("promotion").replaceChildren("Promote to: ", ...options.map((option) => {
+      const button = el("button", { type: "button", textContent: option.san });
+      button.addEventListener("click", () => tryMove(option));
+      return button;
+    }));
+    $("promotion").hidden = false;
+    return;
+  }
+  picked = picked !== name && legal.some((m) => m.from === name) ? name : null;
+  $("promotion").hidden = true;
+  renderBoard();
+}
+
+function tryMove(move) {
+  stopPlaying();
+  if (game.puzzle && !game.over) return guard(() => guessMove(move))();
+  // Playing the move from the game itself simply steps forward.
+  if (!line && game.fens[ply + 1] === move.fen) return show(ply + 1);
+  line = [...(line || []), move];
+  renderPosition();
+}
+
+function step(by) {
+  if (line && by < 0) {
+    line = line.length > 1 ? line.slice(0, -1) : null;
+    renderPosition();
+  } else if (!line) {
+    show(ply + by);
+  }
+}
+
+// --- Playback --------------------------------------------------------------
+
+const STEP_SECONDS = 0.9;  // pace in Step mode, and for moves without a known duration
+const DEFAULT_LIMITS = { min: 0.08, max: 6 };
+const settings = $("playback").elements;
+
+const hasDurations = () => game.moves.some((move) => move.spent !== null);
+
+// Seconds to show the position before the given move, which is how long that
+// move took. Min and max are seconds on screen, so they apply after the speed.
+function moveDelay(move) {
+  const speed = Number(settings.speed.value);
+  if (settings.mode.value === "step") return STEP_SECONDS / speed;
+  const limit = (name) => {
+    const value = settings[name].valueAsNumber;
+    return value > 0 ? value : DEFAULT_LIMITS[name];  // also covers an empty field
+  };
+  const min = limit("min");
+  return Math.min(Math.max((move.spent ?? STEP_SECONDS) / speed, min), Math.max(min, limit("max")));
+}
+
+// There is never more than one timer: each move sets the next one, and every
+// manual control goes through stopPlaying first.
+function scheduleMove() {
+  clearTimeout(playTimer);
+  if (ply >= game.moves.length) {
+    stopPlaying();
+    loadLegal();
+    return;
+  }
+  const due = shownAt + moveDelay(game.moves[ply]) * 1000;
+  playTimer = setTimeout(() => {
+    // Count from when the move was due, so that small timer delays don't add up.
+    // After a long one (a background tab, a sleeping computer) don't race to catch up.
+    const now = performance.now();
+    shownAt = now - due < 250 ? due : now;
+    show(ply + 1);
+    scheduleMove();
+  }, Math.max(0, due - performance.now()));
+}
+
+function stopPlaying() {
+  clearTimeout(playTimer);
+  playTimer = null;
+  $("play").textContent = "Play";
+}
+
+function togglePlay() {
+  if (playTimer) { stopPlaying(); loadLegal(); return; }
+  shownAt = performance.now();
+  show(ply === game.moves.length ? 0 : ply);
+  scheduleMove();
+  $("play").textContent = "Pause";
+}
+
+// Daily games always open in Step mode. Their times are how long each move took,
+// often hours, so that pace is offered under its own name and never as a clock.
+function setUpPlayback() {
+  const daily = game.time_class === "daily";
+  const usable = hasDurations();
+  const option = settings.mode.options[1];
+  option.textContent = daily ? "Move Duration" : "Real Clock";
+  option.disabled = !usable;
+  settings.mode.value = usable && !daily ? localStorage.getItem("playback-mode") || "step" : "step";
+  let note = "";
+  if (!usable) note = "No move times in this game, so playback uses a fixed pace.";
+  else if (daily) note = "Daily game: Move Duration follows how long each move took, up to the max cap. It doesn't show a clock running down.";
+  $("pace-note").textContent = note;
+  $("pace-note").hidden = !note;
+  updatePlaybackFields();
+}
+
+function updatePlaybackFields() {
+  settings.min.disabled = settings.max.disabled = settings.mode.value === "step";
+}
+
+function changePlayback(event) {
+  const { name, value } = event.target;
+  // The choice made on a daily game isn't a preference for live games.
+  if (name !== "mode" || game.time_class !== "daily") localStorage.setItem(`playback-${name}`, value);
+  updatePlaybackFields();
+  if (playTimer) scheduleMove();  // apply to the move being waited for
+}
+
+function restorePlayback() {
+  for (const name of ["speed", "min", "max"]) {
+    const saved = localStorage.getItem(`playback-${name}`);
+    if (saved) settings[name].value = saved;
+    if (!settings[name].value) settings[name].value = DEFAULT_LIMITS[name] ?? 1;
+  }
+}
+
+// --- Position index --------------------------------------------------------
+
+const ENDGAMES = {
+  "K+P": "Pawn endgame", "R+P": "Rook endgame",
+  opposite_colored_bishops: "Opposite-colored bishops", tablebase_le_7: "Tablebase position (7 pieces or fewer)",
+};
+
+function moveName(index) {
+  const move = game.moves[index - 1];
+  return `${move.number}${move.color === "white" ? "." : "..."} ${move.san}`;
+}
+
+function renderPositionInfo() {
+  const info = $("position-info");
+  const data = game.index;
+  info.title = "";
+  $("find-position").disabled = !data || Boolean(data.skipped);
+  if (!data) info.textContent = "Positions in this game aren't indexed yet. Sync, then select it again.";
+  else if (data.skipped) info.textContent = "Positions of this variant aren't indexed.";
+  else {
+    const parts = [];
+    if (!line && ply < data.zobrist.length) {
+      const lead = data.material[ply];
+      parts.push(lead ? `Material: ${lead > 0 ? "White" : "Black"} +${Math.abs(lead)}` : "Material: even");
+      if (ENDGAMES[data.endgame[ply]]) parts.push(ENDGAMES[data.endgame[ply]]);
+      info.title = `Zobrist hash ${data.zobrist[ply]}`;
+    }
+    if (data.novelty_ply) parts.push(`First new position for you: ${moveName(data.novelty_ply)}`);
+    info.textContent = parts.join(" · ");
+  }
+}
+
+// --- Stockfish -------------------------------------------------------------
+
+function renderEval() {
+  const evaluation = line ? null : game.analysis?.evals[ply];
+  $("eval-bar").hidden = !evaluation;
+  $("eval-bar").classList.toggle("flipped", flipped);
+  $("position-eval").textContent = "";
+  if (!evaluation) return;
+  $("eval-fill").style.height = `${evaluation.white_pct}%`;
+  const grade = ply ? describeGrade(ply) : "";
+  const better = grade && game.analysis.evals[ply - 1].best;
+  $("position-eval").textContent = `Evaluation ${evaluation.text}${evaluation.best ? `, best move ${evaluation.best}` : ""}.`
+    + (grade ? ` ${moveName(ply)}: ${grade}. ${better} was better.` : "");
+}
+
+function renderAnalysis({ job, analysis }) {
+  const busy = job && (job.state === "queued" || job.state === "running");
+  const playable = game.variant === "chess" && game.moves.length > 0;
+  const depth = $("analyse-depth").valueAsNumber;
+  analysisState = { job, analysis };
+  // A saved analysis only stands in the way of one that isn't deeper.
+  $("analyse").disabled = Boolean(busy || !playable || analysis?.depth >= depth);
+  let text = "";
+  if (busy) text = job.state === "queued" ? "Waiting in the queue…" : `Analyzing ${job.done}/${job.total || "…"}`;
+  else if (job?.state === "failed") text = `Analysis failed. ${job.error}`;
+  else if (analysis) {
+    text = `${analysis.engine}, depth ${analysis.depth} (saved)`;
+    if (analysis.capped) text += `; ${analysis.capped} positions stopped at the time limit`;
+    if (analysis.depth >= depth) text += ". Raise the depth to analyze again.";
+  }
+  else if (!playable) text = "Only standard and Chess960 games can be analyzed.";
+  $("analysis-state").textContent = text;
+  if (analysis && analysis.depth !== game.analysis?.depth) {
+    game.analysis = analysis;
+    renderMoves();
+    markCurrentMove();
+    renderEval();
+  }
+}
+
+let analysisState = null;  // as last received, to redraw when the depth field changes
+let analysisPoll = 0;
+async function pollAnalysis(id) {
+  const mine = ++analysisPoll;
+  while (mine === analysisPoll && game?.id === id) {
+    const status = await core("analysisStatus", profile, id).catch(showError);
+    if (!status || mine !== analysisPoll || game?.id !== id) return;
+    renderAnalysis(status);
+    if (!status.job || !["queued", "running"].includes(status.job.state)) return;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+// --- Tabs ------------------------------------------------------------------
+
+let view = "games";
+function showView(name) {
+  view = name;
+  for (const tab of document.querySelectorAll("[role=tab]")) {
+    const selected = tab.dataset.view === name;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $(tab.getAttribute("aria-controls")).hidden = !selected;
+  }
+}
+
+const views = { games: async () => {}, insights: loadInsights, puzzles: loadPuzzles, trends: loadTrends };
+
+// The list is always loaded: its count and download belong to the filter, not to a tab.
+const loadView = () => Promise.all([loadGames(), views[view]()]);
+
+for (const tab of document.querySelectorAll("[role=tab]")) {
+  tab.addEventListener("click", guard(async () => { showView(tab.dataset.view); await views[view](); }));
+}
+document.querySelector("[role=tablist]").addEventListener("keydown", (event) => {
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+  if (!by) return;
+  event.preventDefault();
+  event.stopPropagation(); // these keys also step through the game
+  const next = tabs[(tabs.indexOf(event.target) + by + tabs.length) % tabs.length];
+  next.focus();
+  next.click();
+});
+
+/** Go to the list with these filters added to the ones that are set. */
+const showGames = guard(async (more) => {
+  setFilters({ ...filterParams(), ...more });
+  showSaved(saved);
+  showView("games");
+  await loadView();
+});
+
+let insightsRequest = 0;
+async function loadInsights() {
+  const mine = ++insightsRequest;
+  const data = await core("insights", profile, filterParams());
+  if (mine === insightsRequest) renderInsights(data, showGames);
+}
+
+let trendsRequest = 0;
+async function loadTrends() {
+  const mine = ++trendsRequest;
+  const gap = $("session-gap");
+  const data = await core("trends", profile, filterParams(), gap.value && gap.checkValidity() ? gap.value : undefined);
+  if (mine === trendsRequest) renderTrends(data, showGames);
+}
+
+$("session-gap").value = localStorage.getItem("session-gap") ?? $("session-gap").value;
+$("session-gap").addEventListener("change", guard(async () => {
+  if (!$("session-gap").value || !$("session-gap").reportValidity()) return;
+  localStorage.setItem("session-gap", $("session-gap").value);
+  await loadTrends();
+}));
+
+setUpPuzzles({
+  profile: () => profile, filters: filterParams, openGame, game: () => game,
+  /** Put a puzzle on the board. False if the player wants to go on with unsaved notes. */
+  open(puzzle) {
+    if (!leaveGame()) return false;
+    gameRequest++;  // drop a game that is still loading
+    analysisPoll++;
+    showOnBoard(puzzle);
+    $("scrub").max = game.moves.length;
+    $("moves").replaceChildren();
+    return true;
+  },
+  showLast: () => show(game.moves.length),
+  tryOut(move) { line = [move]; renderPosition(); },
+  tried: () => line?.[0],
+  endPuzzle() { game.over = true; loadLegal(); },
+});
+
+// --- Batch analysis --------------------------------------------------------
+
+let batchPoll = 0;
+async function pollBatch(key) {
+  const mine = ++batchPoll;
+  let wasRunning = false;
+  while (mine === batchPoll && key === profile) {
+    const status = await core("batchStatus", key).catch((error) => { showError(error); });
+    if (!status || mine !== batchPoll) return;
+    renderBatch(status);
+    if (status.batch?.state !== "running") {
+      if (wasRunning) {
+        if (game?.id) pollAnalysis(game.id);  // it may have been one of them
+        await views[view]().catch(showError);
+      }
+      return;
+    }
+    wasRunning = true;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+function renderBatch({ batch, default_depth: depth }) {
+  for (const input of [$("batch-form").elements.depth, $("analyse-depth")]) {
+    if (!input.value) input.value = depth;
+  }
+  const running = batch?.state === "running";
+  $("show-batch").disabled = running;
+  $("batch").hidden = !batch;
+  if (!batch) return;
+  if (running) togglePanel($("show-batch"), $("batch-form"), false);
+  $("batch-cancel").hidden = $("batch-progress").hidden = !running;
+  const finished = batch.done + batch.failed;
+  const current = batch.current;
+  $("batch-progress").max = batch.total || 1;
+  $("batch-progress").value = finished + (current?.total ? current.done / current.total : 0);
+  const games = (n) => `${n} ${n === 1 ? "game" : "games"}`;
+  let text;
+  if (running) {
+    text = `Analyzing game ${Math.min(finished + 1, batch.total)} of ${batch.total} at depth ${batch.depth}`;
+    if (current?.total) text += `: ${current.game}, position ${current.done} of ${current.total}`;
+    if (batch.done) {
+      const left = (batch.seconds / batch.done) * (batch.total - finished);
+      text += left < 90 ? `. About ${Math.max(5, Math.round(left / 5) * 5)} s left.` : `. About ${Math.round(left / 60)} min left.`;
+    }
+  } else if (!batch.total) {
+    text = batch.already_analyzed ? `Nothing to do: all ${games(batch.already_analyzed)} already have depth ${batch.depth} or more.`
+      : "Nothing to do: no game that Stockfish can analyze matches these filters.";
+  } else {
+    text = { done: "Finished", cancelled: "Cancelled", failed: "Stopped" }[batch.state] + `: ${games(batch.done)} analyzed`;
+    if (batch.failed) text += `, ${batch.failed} failed (${batch.error})`;
+    text += ".";
+    if (batch.already_analyzed) text += ` ${games(batch.already_analyzed)} already had depth ${batch.depth} or more.`;
+  }
+  $("batch-text").textContent = text;
+}
+
+$("show-batch").addEventListener("click", () => togglePanel($("show-batch"), $("batch-form"), $("batch-form").hidden));
+$("batch-form").addEventListener("submit", guard(async () => {
+  const { max_games: games, depth } = $("batch-form").elements;
+  renderBatch(await core("analyzeBatch", profile, filterParams(), games.value, depth.value));
+  togglePanel($("show-batch"), $("batch-form"), false);
+  await pollBatch(profile);
+}));
+$("batch-cancel").addEventListener("click", guard(async () => {
+  renderBatch(await core("cancelAnalysis", profile));
+  if (game?.id) pollAnalysis(game.id);
+}));
+
+// --- Events ----------------------------------------------------------------
+
+$("show-new").addEventListener("click", () => togglePanel($("show-new"), $("new-form"), $("new-form").hidden));
+
+$("new-form").addEventListener("submit", guard(async () => {
+  const form = $("new-form");
+  const created = await core("createProfile", form.username.value);
+  form.reset();
+  togglePanel($("show-new"), form, false);
+  // Ask the browser not to delete this site's data when the disk fills up.
+  navigator.storage?.persist?.();
+  await loadProfiles(created.key);
+}));
+
+$("profile").addEventListener("change", guard(async () => {
+  if (!leaveGame()) {
+    $("profile").value = profile;
+    return;
+  }
+  annotationsDirty = false;
+  await openProfile($("profile").value);
+}));
+$("sync").addEventListener("click", guard(() => startSync("syncChesscom")));
+
+for (const [name, panel] of [["import", "import-panel"], ["backup", "backup-form"]]) {
+  const button = $(`show-${name}`), form = $(panel);
+  button.addEventListener("click", () => togglePanel(button, form, form.hidden));
+}
+
+// Games of a second player would mix into every statistic, so ask first.
+function confirmPlayer(player) {
+  const { username, lichess_username: lichess } = profiles.find((p) => p.key === profile);
+  const names = [username, lichess].filter(Boolean);
+  return names.some((name) => name.toLowerCase() === player.toLowerCase()) || !lichess
+    || confirm(`This profile has games of ${names.join(" and ")}. Add games of ${player} as well?`);
+}
+
+async function importGames(method, player, ...args) {
+  if (!confirmPlayer(player)) return;
+  togglePanel($("show-import"), $("import-panel"), false);
+  const key = profile;
+  await startSync(method, player, ...args);
+  profiles = await core("profiles");  // the Lichess name is remembered once it has worked
+  if (key === profile) $("pgn-form").elements.file.value = "";
+}
+
+$("lichess-form").addEventListener("submit", guard(() =>
+  importGames("syncLichess", $("lichess-form").elements.username.value.trim())));
+$("pgn-form").addEventListener("submit", guard(() => {
+  const { username, file } = $("pgn-form").elements;
+  return importGames("importPgn", username.value.trim(), file.files[0]);
+}));
+
+$("export-data").addEventListener("click", guard(async () => {
+  const data = await core("exportUserData", profile);
+  saveFile(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), `${data.username}_user_data_${today()}.json`);
+}));
+$("backup-form").addEventListener("submit", guard(async () => {
+  $("backup-result").textContent = "";
+  const file = $("backup-form").elements.file.files[0];
+  const data = await file.text().then(JSON.parse).catch(() => null);
+  if (!data || typeof data !== "object") throw new Error("That file isn't a user data backup.");
+  if (data.username && String(data.username).toLowerCase() !== profile
+    && !confirm(`This backup is from the profile ${data.username}. Import it into ${profileName()}?`)) return;
+  const n = await core("importUserData", profile, data);
+  let text = `Added ${n.notes} notes, ${n.tags} tags, ${n.saved_filters} saved filters, ${n.puzzle_attempts} puzzle attempts `
+    + `and ${n.analyses} analyses.`;
+  if (n.kept_newer) text += ` Kept ${n.kept_newer} that you had edited more recently.`;
+  if (n.unknown_games) text += ` ${n.unknown_games} games aren't in this profile yet: sync them, then import again.`;
+  $("backup-result").textContent = text;
+  await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
+}));
+
+$("download").addEventListener("click", guard(async () => {
+  saveFile(await core("gamesPgn", profile, filterParams()), `${profileName()}_filtered_${today()}.pgn`);
+}));
+
+let typing;
+let lastFilters = "";
+const refilter = guard(async () => {
+  clearTimeout(typing);
+  offset = 0;
+  lastFilters = JSON.stringify(filterParams());
+  await loadView();
+});
+// Typing is followed by a change event on leaving the field: search only once.
+const refilterIfChanged = () => { if (JSON.stringify(filterParams()) !== lastFilters) refilter(); };
+const edited = () => { showSaved(saved); updateFilterControls(); };  // no longer the saved filter
+
+$("add-filter").addEventListener("change", (event) => {
+  event.stopPropagation();
+  addExtra($("add-filter").value);
+  showSaved(saved);
+  refilterIfChanged();
+});
+$("filters").addEventListener("change", () => { edited(); refilterIfChanged(); });
+$("filters").addEventListener("submit", (event) => { event.preventDefault(); refilter(); });
+$("filters").addEventListener("input", (event) => {
+  if (event.target.matches("select")) return;
+  clearTimeout(typing);
+  typing = setTimeout(() => { showSaved(saved); refilterIfChanged(); }, 400);
+});
+$("clear").addEventListener("click", () => { setFilters({}); showSaved(saved); refilter(); });
+
+$("saved-filter").addEventListener("change", () => {
+  const chosen = saved.find((f) => f.name === $("saved-filter").value);
+  setFilters(chosen ? chosen.params : {});
+  $("delete-filter").disabled = !chosen;
+  refilter();
+});
+let saveName = "";
+$("show-save").addEventListener("click", () => {
+  const form = $("save-form");
+  togglePanel($("show-save"), form, form.hidden);
+  form.elements.name.value = $("saved-filter").value || saveName;
+});
+$("save-form").addEventListener("submit", guard(async () => {
+  saveName = $("save-form").elements.name.value.trim();
+  showSaved(await core("saveFilter", profile, saveName, filterParams()), saveName);
+  togglePanel($("show-save"), $("save-form"), false);
+}));
+$("delete-filter").addEventListener("click", guard(async () => {
+  const name = $("saved-filter").value;
+  if (!confirm(`Delete the saved filter "${name}"?`)) return;
+  showSaved(await core("deleteFilter", profile, name));
+}));
+$("newer").addEventListener("click", guard(async () => { offset = Math.max(0, offset - PAGE_SIZE); await loadGames(); }));
+$("older").addEventListener("click", guard(async () => { offset += PAGE_SIZE; await loadGames(); }));
+
+$("board").addEventListener("click", (event) => {
+  const square = event.target.closest(".square");
+  if (square) clickSquare(square.dataset.square);
+});
+$("first").addEventListener("click", () => { stopPlaying(); show(0); });
+$("prev").addEventListener("click", () => { stopPlaying(); step(-1); });
+$("next").addEventListener("click", () => { stopPlaying(); step(1); });
+$("last").addEventListener("click", () => { stopPlaying(); show(game.moves.length); });
+$("play").addEventListener("click", togglePlay);
+$("scrub").addEventListener("input", () => { stopPlaying(); show(Number($("scrub").value)); });
+$("end-line").addEventListener("click", () => show(ply));
+$("playback").addEventListener("change", changePlayback);
+$("playback").addEventListener("submit", (event) => event.preventDefault());
+$("find-position").addEventListener("click", guard(async () => {
+  setFilters({ position: shownFen() });
+  showSaved(saved);
+  showView("games");
+  await loadView();
+  $("filters").scrollIntoView({ block: "nearest" });  // the list is below the board on small screens
+}));
+$("flip").addEventListener("click", () => { flipped = !flipped; renderBoard(); renderPlayers(); renderEval(); });
+
+document.addEventListener("keydown", (event) => {
+  if (!game || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest("input, select, textarea")) return;
+  const button = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last", f: "flip", F: "flip" }[event.key];
+  if (!button || (game.puzzle && button !== "flip")) return;  // stepping would leave the puzzle's position
+  event.preventDefault();
+  $(button).click();
+});
+
+$("annotations").addEventListener("input", () => { annotationsDirty = true; $("saved").textContent = "Not saved yet"; });
+$("annotations").addEventListener("submit", guard(async () => {
+  const form = $("annotations"), id = game.id;
+  const tags = await core("saveAnnotations", profile, id, form.note.value, form.tags.value.split(","));
+  if (game?.id === id) {
+    annotationsDirty = false;
+    form.tags.value = tags.join(", ");
+    $("saved").textContent = "Saved";
+  }
+  await Promise.all([loadFacets(), loadGames()]);
+}));
+window.addEventListener("beforeunload", (event) => { if (annotationsDirty) event.preventDefault(); });
+
+$("analyse").addEventListener("click", guard(async () => {
+  const id = game.id;
+  const status = await core("analyze", profile, id, $("analyse-depth").value);
+  if (game?.id !== id) return;
+  renderAnalysis(status);
+  pollAnalysis(id);
+}));
+
+$("analyse-depth").addEventListener("input", () => { if (analysisState && game?.id) renderAnalysis(analysisState); });
+
+if (SOURCE_REPO_URL) {
+  $("source-link").href = SOURCE_REPO_URL;
+  $("source").hidden = false;
+}
+restorePlayback();
+started.then(() => loadProfiles()).catch(showError);

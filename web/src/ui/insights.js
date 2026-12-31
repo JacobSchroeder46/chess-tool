@@ -1,0 +1,72 @@
+// The Insights tab.
+
+import { $, capital, cells, el, focus, heading, hint, percent, rateBar, resultBar, resultLegend, table, tiles } from "./dom.js";
+
+const ENDGAME_NAMES = {
+  "K+P": "Pawn endgames", "R+P": "Rook endgames", opposite_colored_bishops: "Opposite-colored bishops",
+  tablebase_le_7: "Other, 7 pieces or fewer",
+};
+const LISTED = 8; // openings to play and to avoid
+const number = (value) => (value === null ? "–" : String(Math.round(value)));
+
+/** showOpening({opening, color}) lists the games of an opening. */
+export function renderInsights(data, showOpening) {
+  const { summary: s, openings, phases, endgames } = data;
+  if (!s.games) return $("insights").replaceChildren(hint("No finished games match these filters."));
+  const parts = [
+    tiles({ Games: s.games.toLocaleString(), Score: percent(s.score), Analyzed: s.analyzed.toLocaleString(), "Average CPL": number(s.cpl) }),
+    hint("Score counts a draw as half a win. CPL is the average centipawn loss of your moves: lower is better."),
+  ];
+  if (s.analyzed < s.games) {
+    parts.push(hint(`CPL and mistakes come from the ${s.analyzed.toLocaleString()} analyzed games. `
+      + "Use Queue Stockfish (Filtered Games) to add more."));
+  }
+
+  parts.push(heading("Openings to play and to avoid"));
+  if (!data.judged_by_score) parts.push(hint("You're filtering by result, so openings are judged by CPL only."));
+  const [play, avoid] = ["play", "avoid"].map((verdict) => openings.filter((o) => o.verdict === verdict).slice(0, LISTED));
+  if (openings.length) parts.push(resultLegend());
+  if (play.length) parts.push(el("h3", { textContent: "Play" }), openingTable(play, showOpening));
+  if (avoid.length) parts.push(el("h3", { textContent: "Avoid, or study" }), openingTable(avoid, showOpening, true));
+  if (!play.length && !avoid.length) parts.push(hint(`No opening with ${data.min_games} or more games stands out.`));
+  if (openings.length) {
+    parts.push(el("details", {}, el("summary", { textContent: `All ${openings.length} openings` }), openingTable(openings, showOpening)));
+  }
+
+  parts.push(heading("Things to work on"), ...data.focus.map(focus));
+  if (s.analyzed) {
+    const rate = (p) => (p.mistake_rate ?? 0) + (p.blunder_rate ?? 0);
+    const max = Math.max(...phases.map(rate));
+    parts.push(table(["Phase", "Moves", "CPL", "Mistakes and blunders", "Mistakes", "Blunders", "Missed mates", "Missed wins"],
+      phases.map((p) => el("tr", {}, ...cells(capital(p.phase), p.moves, number(p.cpl),
+        rateBar(rate(p), max, p.moves ? `${rate(p).toFixed(1)}% of moves` : "–"),
+        p.mistakes, p.blunders, p.missed_mates, p.missed_wins)))));
+  } else {
+    parts.push(hint("Analyze some games to see where your mistakes happen."));
+  }
+  parts.push(el("h3", { textContent: "Endgames" }));
+  const reached = endgames.filter((e) => e.games);
+  if (reached.length) {
+    parts.push(table(["Endgame", "Games", "Win / draw / loss %", "Entered ahead", "Won from there"], reached.map((e) =>
+      el("tr", {}, ...cells(ENDGAME_NAMES[e.endgame], e.games, resultBar(e), e.winning,
+        e.winning ? rateBar(e.conversion, 100, percent(e.conversion)) : "–")))));
+    parts.push(hint("Ahead means at least +2.00 for Stockfish, or 2 pawns of material in games that aren't analyzed. "
+      + "A game can count in more than one row."));
+  } else {
+    parts.push(hint("No indexed game that matches reached one of these endgames."));
+  }
+  $("insights").replaceChildren(...parts);
+}
+
+function openingTable(openings, showOpening, withReasons = false) {
+  const headers = ["Opening", "Games", "Win / draw / loss %", "Opening CPL", "CPL"];
+  if (withReasons) headers.push("Why");
+  return table(headers, openings.map((o) => {
+    const open = el("button", { className: "open", textContent: `${o.eco} ${o.name}`, title: "Show these games" });
+    open.addEventListener("click", () => showOpening({ opening: o.eco, color: o.color }));
+    const name = el("div", {}, open, el("div", { className: "hint", textContent: `as ${capital(o.color)}` }));
+    const row = el("tr", {}, ...cells(name, o.games, resultBar(o), number(o.opening_cpl), number(o.cpl)));
+    if (withReasons) row.append(...cells(capital(o.reasons.join("; "))));
+    return row;
+  }));
+}
