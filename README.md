@@ -5,8 +5,8 @@ filters, board playback with the real clock times, position search, Stockfish
 analysis, opening and endgame insights, puzzles made from your own mistakes, and
 trends such as tilt, time of day and results against each opponent.
 
-There are two versions with the same features. They can exchange notes, tags, saved
-filters and puzzle history through a backup file.
+There are two versions. They can exchange notes, tags, saved filters and puzzle
+history through a backup file. The web version also has an opening explorer.
 
 ## Web version
 

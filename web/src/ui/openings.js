@@ -1,0 +1,180 @@
+// The Openings tab: the tree of moves on a board of its own, repertoire gaps and traps.
+
+import { drawBoard } from "./board.js";
+import { core } from "./core.js";
+import { $, capital, cells, el, formatDate, guard, hint, percent, resultBar, resultLegend, table } from "./dom.js";
+
+let page; // the parts of app.js needed here: see its call of setUpOpenings
+let chosen = "white"; // perspective, unless the Color filter decides
+let root; // FEN the path starts from; undefined for the normal starting position
+let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
+let tree = null; // the position shown, as last received
+let picked = null;
+
+const perspective = () => page.filters().color ?? chosen;
+const pawns = (cp) => (cp === null ? "–" : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(2)}`);
+const games = (n) => `${n.toLocaleString()} ${n === 1 ? "game" : "games"}`;
+const cpl = (value) => (value === null ? "–" : String(Math.round(value)));
+const numbered = ({ san, number, color }, first) => (color === "white" ? `${number}. ${san}` : first ? `${number}… ${san}` : san);
+const lineText = (moves) => moves.map((move, i) => numbered(move, i === 0)).join(" ");
+
+export function setUpOpenings(parts) {
+  page = parts;
+  for (const color of ["white", "black"]) {
+    $(`as-${color}`).addEventListener("click", guard(() => { chosen = color; return loadOpenings(); }));
+  }
+  $("tree-back").addEventListener("click", guard(back));
+  $("tree-reset").addEventListener("click", guard(() => goTo([])));
+  $("tree-games").addEventListener("click", () => {
+    const more = { position: tree.fen, color: perspective() };
+    // "Last N" is applied after all other filters, so on its own it would now find
+    // older games as well. The newest ones with this position are those counted here.
+    if (page.filters().last_games) more.last_games = tree.games;
+    page.showGames(more);
+  });
+  $("tree-board").addEventListener("click", guard((event) => {
+    const name = event.target.closest(".square")?.dataset.square;
+    if (!name || !tree) return;
+    const move = tree.moves.find((m) => m.from === picked && m.to === name);
+    if (move) return play(move);
+    picked = picked !== name && tree.moves.some((m) => m.from === name) ? name : null;
+    renderBoard();
+  }));
+}
+
+/** Back to the starting position, for another profile. */
+export function resetOpenings() {
+  root = undefined;
+  path = [];
+  tree = null;
+}
+
+/** Show the position after these moves, seen by the given color. */
+export function exploreFrom(moves, start, color) {
+  root = start;
+  path = moves;
+  if (color) chosen = color;
+}
+
+/** What the arrow keys and Home do while this tab is open. True if the key was used. */
+export function openingsKey(key) {
+  const button = { ArrowLeft: "tree-back", Home: "tree-reset" }[key];
+  if (button) $(button).click();
+  return Boolean(button);
+}
+
+let reportRequest = 0;
+export async function loadOpenings() {
+  const mine = ++reportRequest;
+  const color = perspective(), locked = page.filters().color;
+  for (const side of ["white", "black"]) {
+    $(`as-${side}`).setAttribute("aria-pressed", String(side === color));
+    $(`as-${side}`).disabled = Boolean(locked) && side !== color;
+  }
+  $("perspective-note").textContent = locked ? `The Color filter is set to ${capital(locked)}.` : "";
+  await loadTree(); // first, because it is what the player looks at
+  if (mine !== reportRequest) return;
+  const report = await core("openingReport", page.profile(), page.filters(), color);
+  if (mine === reportRequest) renderReport(report);
+}
+
+// --- Tree ------------------------------------------------------------------
+
+let treeRequest = 0;
+async function loadTree() {
+  const mine = ++treeRequest;
+  const found = await core("openingTree", page.profile(), page.filters(), perspective(), path.at(-1)?.fen ?? root);
+  if (mine !== treeRequest) return;
+  tree = found;
+  renderTree();
+}
+
+function goTo(moves, start) {
+  root = start;
+  path = moves;
+  return loadTree();
+}
+const play = (move) => goTo([...path, move], root);
+const back = () => (path.length ? goTo(path.slice(0, -1), root) : undefined);
+
+function renderBoard() {
+  drawBoard($("tree-board"), { fen: tree.fen, move: path.at(-1), flipped: perspective() === "black", picked, moves: tree.moves });
+}
+
+function renderTree() {
+  const hadFocus = $("tree-moves").contains(document.activeElement);
+  picked = null;
+  renderBoard();
+  $("tree-back").disabled = !path.length;
+  $("tree-reset").disabled = !path.length && !root;
+  $("tree-games").disabled = !tree.games;
+
+  const crumb = (text, length) => {
+    const button = el("button", { type: "button", textContent: text });
+    if (length === path.length) button.setAttribute("aria-current", "true");
+    button.addEventListener("click", guard(() => goTo(path.slice(0, length), root)));
+    return el("li", {}, button);
+  };
+  $("tree-path").replaceChildren(crumb("Start", 0), ...path.map((move, i) => crumb(numbered(move, i === 0), i + 1)));
+
+  const about = [games(tree.games)];
+  if (tree.score !== null) about.push(`you score ${percent(tree.score)}`);
+  if (tree.eval_cp !== null) about.push(`evaluation ${pawns(tree.eval_cp)}`);
+  $("tree-about").textContent = tree.games ? about.join(" · ") : "";
+  $("tree-turn").textContent = tree.own_turn ? "Your moves" : "Your opponents' moves";
+  if (!tree.moves.length) {
+    $("tree-moves").replaceChildren(hint(tree.games ? "These games end here." : "No game that matches the filters reaches this position."));
+    return;
+  }
+  const rows = tree.moves.map((move) => {
+    const button = el("button", { type: "button", className: "open move", textContent: numbered(move, true) });
+    const row = el("tr", { className: "link" }, ...cells(button, `${move.games.toLocaleString()} (${percent(move.share)})`, resultBar(move),
+      percent(move.score), move.opponent_rating ?? "–", pawns(move.eval_cp), cpl(move.cpl)));
+    row.addEventListener("click", guard(() => play(move))); // clicks on the button get here as well
+    return row;
+  });
+  $("tree-moves").replaceChildren(table(["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"], rows), resultLegend());
+  if (hadFocus) $("tree-moves").querySelector("button").focus({ preventScroll: true });
+}
+
+// --- Gaps and traps --------------------------------------------------------
+
+/** A line of moves that opens in the tree. */
+function lineButton({ root: start, path: moves }) {
+  const button = el("button", { type: "button", className: "open", textContent: lineText(moves), title: "Show this position in the tree" });
+  button.addEventListener("click", guard(async () => {
+    await goTo(moves, start);
+    $("openings-view").scrollIntoView({ block: "start" });
+  }));
+  return button;
+}
+
+function renderReport(report) {
+  $("gaps-count").textContent = report.total.gaps;
+  $("traps-count").textContent = report.total.traps;
+  const byResult = report.judged_by_score ? [] : [hint("You're filtering by result, so the scores here say nothing about how good a move is.")];
+  const more = (shown, total) => (shown.length < total ? [hint(`The first ${shown.length} of ${total}.`)] : []);
+
+  $("gaps-content").replaceChildren(
+    hint("Early positions, after your opponent's move, that you have answered in three or more ways without a main line. Pick one answer and stick to it."),
+    ...byResult, ...report.gaps.map((gap) => el("section", { className: "gap" },
+      el("h3", {}, lineButton(gap), el("span", { className: "hint", textContent: ` ${games(gap.games)}, ${gap.responses.length} answers` })),
+      table(["Your answer", "Games", "Win / draw / loss %", "Score", "CPL"], gap.responses.map((move) =>
+        el("tr", {}, ...cells(el("span", { className: "move", textContent: numbered(move, true) }), `${move.games} (${percent(move.share)})`, resultBar(move), percent(move.score), cpl(move.cpl))))))),
+    ...(report.gaps.length ? more(report.gaps, report.total.gaps) : [hint("None found: you answer your opponents' first moves consistently, or there are too few games to tell.")]));
+
+  const trapRow = (trap) => {
+    const open = el("button", { type: "button", textContent: "Open game", title: `Against ${trap.opponent}, ${formatDate(trap.end_time)}` });
+    open.addEventListener("click", guard(() => page.openGame(trap.game_id, trap.ply)));
+    // The button is next to the line, where a phone shows it without scrolling sideways.
+    const line = el("div", { className: "trap" }, lineButton(trap), el("div", { className: "hint",
+      textContent: `${numbered(trap.path.at(-1), true)} is the mistake${trap.best ? `. Better: ${trap.best}` : ""}` }), open);
+    return el("tr", {}, ...cells(line, trap.own ? "You" : "Opponent", trap.games, `−${(trap.cpl / 100).toFixed(1)}`, resultBar(trap)));
+  };
+  $("traps-content").replaceChildren(
+    hint("Moves in the first 10 that lose 2.5 pawns or more, or as much in winning chances, and were played in several of your games. "
+      + `Found by Stockfish in the ${games(report.analyzed)} you have analyzed, of ${report.games.toLocaleString()}.`),
+    ...byResult, ...(report.traps.length
+      ? [table(["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], report.traps.map(trapRow)), ...more(report.traps, report.total.traps)]
+      : [hint(report.analyzed ? "None found so far. Analyzing more games may bring some to light." : "Analyze some games first: use Queue Stockfish (Filtered Games).")]));
+}

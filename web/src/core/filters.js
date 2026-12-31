@@ -102,7 +102,7 @@ function localMidnight(date, days = 0) {
 
 export const opponentOf = (game) => (game.color === "white" ? game.black : game.color === "black" ? game.white : null);
 
-function ratings(game) {
+export function ratings(game) {
   if (!game.color) return { own: null, theirs: null };
   const other = game.color === "white" ? "black" : "white";
   return { own: game[`${game.color}_rating`], theirs: game[`${other}_rating`] };

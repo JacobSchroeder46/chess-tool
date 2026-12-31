@@ -2,9 +2,11 @@
 // Python version; core() takes the place of its requests to the server.
 
 import { SOURCE_REPO_URL } from "../config.js";
+import { drawBoard } from "./board.js";
 import { core, started } from "./core.js";
 import { $, SITES, capital, el, formatDate, guard, showError } from "./dom.js";
 import { renderInsights } from "./insights.js";
+import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings } from "./openings.js";
 import { guessMove, loadPuzzles, setUpPuzzles } from "./puzzles.js";
 import { renderTrends } from "./trends.js";
 
@@ -90,6 +92,7 @@ async function openProfile(key) {
   closeGame();
   setFilters({});
   showSaved([]);
+  resetOpenings();
   renderSync(null);
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
   pollSync(key);
@@ -404,21 +407,6 @@ function renderMoves() {
 
 // --- Board -----------------------------------------------------------------
 
-function parseFen(fen) {
-  const squares = {};
-  // Crazyhouse adds pockets in [brackets] and marks promoted pieces with "~".
-  const ranks = fen.split(" ")[0].replace(/\[.*\]/, "").replace(/~/g, "").split("/");
-  ranks.slice(0, 8).forEach((rank, r) => {
-    let file = 0;
-    for (const char of rank) {
-      if (/\d/.test(char)) { file += Number(char); continue; }
-      const color = char === char.toUpperCase() ? "w" : "b";
-      squares["abcdefgh"[file++] + (8 - r)] = color + char.toUpperCase();
-    }
-  });
-  return squares;
-}
-
 const shownFen = () => (line ? line.at(-1).fen : game.fens[ply]);
 const shownMove = () => (line ? line.at(-1) : game.moves[ply - 1]);
 
@@ -461,30 +449,7 @@ function renderPosition() {
 }
 
 function renderBoard() {
-  if (!game.fens.length) return;
-  const pieces = parseFen(shownFen());
-  const move = shownMove();
-  const targets = new Set(legal.filter((m) => m.from === picked).map((m) => m.to));
-  const files = flipped ? "hgfedcba" : "abcdefgh";
-  const ranks = flipped ? "12345678" : "87654321";
-  const squares = [];
-  for (const rank of ranks) {
-    for (const file of files) {
-      const name = file + rank;
-      const dark = ("abcdefgh".indexOf(file) + Number(rank)) % 2 === 1;
-      const square = el("div", { className: `square ${dark ? "dark" : "light"}` });
-      square.classList.toggle("moved", Boolean(move) && (move.from === name || move.to === name));
-      square.classList.toggle("picked", picked === name);
-      square.classList.toggle("target", targets.has(name));
-      if (pieces[name]) square.append(el("img", { src: `./piece/${pieces[name]}.svg`, alt: "", draggable: false }));
-      if (file === files[0]) square.append(el("span", { className: "coord rank", textContent: rank }));
-      if (rank === ranks[7]) square.append(el("span", { className: "coord file", textContent: file }));
-      square.dataset.square = name;
-      squares.push(square);
-    }
-  }
-  $("board").replaceChildren(...squares);
-  $("board").setAttribute("aria-label", move ? `Position after ${move.san}` : "Starting position");
+  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal });
 }
 
 function renderPlayers() {
@@ -655,7 +620,7 @@ function renderPositionInfo() {
   const info = $("position-info");
   const data = game.index;
   info.title = "";
-  $("find-position").disabled = !data || Boolean(data.skipped);
+  $("find-position").disabled = $("explore-position").disabled = !data || Boolean(data.skipped);
   if (!data) info.textContent = "Positions in this game aren't indexed yet. Sync, then select it again.";
   else if (data.skipped) info.textContent = "Positions of this variant aren't indexed.";
   else {
@@ -729,6 +694,7 @@ async function pollAnalysis(id) {
 let view = "games";
 function showView(name) {
   view = name;
+  $("main").dataset.view = name;
   for (const tab of document.querySelectorAll("[role=tab]")) {
     const selected = tab.dataset.view === name;
     tab.setAttribute("aria-selected", String(selected));
@@ -737,7 +703,7 @@ function showView(name) {
   }
 }
 
-const views = { games: async () => {}, insights: loadInsights, puzzles: loadPuzzles, trends: loadTrends };
+const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends };
 
 // The list is always loaded: its count and download belong to the filter, not to a tab.
 const loadView = () => Promise.all([loadGames(), views[view]()]);
@@ -802,6 +768,15 @@ setUpPuzzles({
   tryOut(move) { line = [move]; renderPosition(); },
   tried: () => line?.[0],
   endPuzzle() { game.over = true; loadLegal(); },
+});
+
+setUpOpenings({
+  profile: () => profile, filters: filterParams, showGames,
+  async openGame(id, startPly) {
+    showView("games"); // the tree takes the place of the game
+    await openGame(id, startPly);
+    $("board").scrollIntoView({ block: "nearest" });
+  },
 });
 
 // --- Batch analysis --------------------------------------------------------
@@ -1022,11 +997,27 @@ $("find-position").addEventListener("click", guard(async () => {
   await loadView();
   $("filters").scrollIntoView({ block: "nearest" });  // the list is below the board on small screens
 }));
+$("explore-position").addEventListener("click", guard(async () => {
+  exploreFrom([...game.moves.slice(0, ply), ...(line ?? []).map((move, i) => {
+    const before = i ? line[i - 1].fen : game.fens[ply];
+    const [, turn, , , , number] = before.split(" ");
+    return { ...move, number: Number(number), color: turn === "w" ? "white" : "black" };
+  })].map((move, i) => ({ ...move, fen: move.fen ?? game.fens[i + 1] })), game.fens[0], game.color);
+  stopPlaying();
+  showView("openings");
+  await loadOpenings();
+  $("openings-view").scrollIntoView({ block: "start" });
+}));
 $("flip").addEventListener("click", () => { flipped = !flipped; renderBoard(); renderPlayers(); renderEval(); });
 
 document.addEventListener("keydown", (event) => {
-  if (!game || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target.closest("input, select, textarea")) return;
+  if (view === "openings") { // the game isn't in sight
+    if (openingsKey(event.key)) event.preventDefault();
+    return;
+  }
+  if (!game) return;
   const button = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last", f: "flip", F: "flip" }[event.key];
   if (!button || (game.puzzle && button !== "flip")) return;  // stepping would leave the puzzle's position
   event.preventDefault();

@@ -148,6 +148,7 @@
     <div role="tablist" aria-label="Views">
       <button role="tab" id="tab-games" data-view="games" aria-controls="games-view" aria-selected="true">Games</button>
       <button role="tab" id="tab-insights" data-view="insights" aria-controls="insights" aria-selected="false" tabindex="-1">Insights</button>
+      <button role="tab" id="tab-openings" data-view="openings" aria-controls="openings-view" aria-selected="false" tabindex="-1">Openings</button>
       <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1">Trends</button>
       <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1">Puzzles</button>
     </div>
@@ -163,6 +164,40 @@
     </div>
     </div>
     <div id="insights" role="tabpanel" aria-labelledby="tab-insights" hidden></div>
+    <div id="openings-view" role="tabpanel" aria-labelledby="tab-openings" hidden>
+      <div class="bar">
+        <div class="bar" role="group" aria-label="Perspective">
+          <button id="as-white" aria-pressed="true">As White</button>
+          <button id="as-black" aria-pressed="false">As Black</button>
+        </div>
+        <span id="perspective-note" class="hint"></span>
+      </div>
+      <div id="tree">
+        <div>
+          <div id="tree-board" class="board" role="img"></div>
+          <div class="controls">
+            <button id="tree-back" title="Back one move (←)">◀ Back</button>
+            <button id="tree-reset" title="Starting position (Home)">Reset</button>
+            <button id="tree-games">Show these games</button>
+          </div>
+        </div>
+        <div>
+          <ol id="tree-path" aria-label="Moves up to this position"></ol>
+          <p id="tree-about" role="status"></p>
+          <h2 id="tree-turn"></h2>
+          <div id="tree-moves"></div>
+          <p class="hint">Click a move, or play one of them on the board. Positions reached by different move orders count together. Eval is White's average, in pawns; CPL is what the move loses on average. Both come from your analyzed games.</p>
+        </div>
+      </div>
+      <details open>
+        <summary>Repertoire gaps (<span id="gaps-count">0</span>)</summary>
+        <div id="gaps-content"></div>
+      </details>
+      <details>
+        <summary>Traps and recurring mistakes (<span id="traps-count">0</span>)</summary>
+        <div id="traps-content"></div>
+      </details>
+    </div>
     <div id="trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
       <label class="inline">A new session starts after a break of <input id="session-gap" type="number" min="1" max="1440" value="20"> minutes</label>
       <div id="trends-content"></div>
@@ -185,7 +220,7 @@
         <div id="eval-bar" hidden><div id="eval-fill"></div></div>
         <div class="board-column">
           <div class="player" id="top-player"><span class="name"></span><span class="clock"></span></div>
-          <div id="board" role="img"></div>
+          <div id="board" class="board" role="img"></div>
           <div class="player" id="bottom-player"><span class="name"></span><span class="clock"></span></div>
           <input id="scrub" class="full-game" type="range" min="0" value="0" aria-label="Position in game">
           <div class="controls">
@@ -223,7 +258,7 @@
           <ol id="moves" class="full-game"></ol>
           <p id="position-eval" class="hint full-game"></p>
           <p id="position-info" class="hint full-game"></p>
-          <button id="find-position" class="full-game">Find games with this position</button>
+          <div class="bar full-game"><button id="find-position">Find games with this position</button> <button id="explore-position">Explore in Openings</button></div>
           <div class="bar full-game"><label class="inline">Depth <input id="analyse-depth" type="number" min="6" max="30"></label> <button id="analyse">Queue Stockfish (Selected Game)</button> <span id="analysis-state" class="hint" role="status"></span></div>
         </div>
       </div>

@@ -6,7 +6,8 @@ Lichess, IndexedDB keeps them, and Stockfish runs on the visitor's computer.
 
 It has everything the Python app has: syncing, the filterable game list, board and
 playback, notes, position search, Stockfish analysis, insights, puzzles with spaced
-repetition, trends, and backups.
+repetition, trends, and backups. The Openings tab is only here: a tree of the moves
+you played, gaps in your repertoire, and opening traps.
 
 ## Commands
 
@@ -21,8 +22,11 @@ repetition, trends, and backups.
 First set `SOURCE_REPO_URL` in `src/config.js` to the address of the public
 repository and build again. The footer then links to it, and the build stops warning.
 
-- **Cloudflare Pages**: root directory `web`, build command `npm run build`, output
-  directory `dist`. Or upload `dist/` by hand. `_headers` is applied automatically.
+- **Cloudflare Workers**: root directory `web`, build command `npm run build`, deploy
+  command `npx wrangler deploy`. `wrangler.jsonc` has the Worker's name, which has to
+  be the one in the Cloudflare dashboard, and publishes `dist/`. `_headers` is applied
+  automatically.
+- **Cloudflare Pages**: the same root directory and build command, output directory `dist`.
 - **GitHub Pages**: publish the contents of `dist/`. All addresses are relative, so a
   project page in a folder works. GitHub ignores `_headers`; the app runs without it.
 
@@ -44,6 +48,7 @@ export a backup before and import it after.
 | `src/core/position.js`, `quality.js`, `filters.js` | X-FEN, Zobrist hashes, endgame classes, move grades, filters. |
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
+| `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |
 | `src/core/engine.js`, `jobs.js` | Stockfish over UCI, and its queue. |
 | `src/config.js` | The link to the source code. |

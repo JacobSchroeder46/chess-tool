@@ -75,7 +75,7 @@ td a { font-size: 13px; }
 #eval-bar { width: 12px; background: #33383a; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 #eval-bar.flipped { justify-content: flex-start; }
 #eval-fill { background: #f3f3ee; transition: height .2s; }
-#board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; user-select: none; }
+.board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; user-select: none; }
 .square { position: relative; aspect-ratio: 1; min-width: 0; }
 .square.light { background: var(--light-square); }
 .square.dark { background: var(--dark-square); }
@@ -177,6 +177,25 @@ details > summary { cursor: pointer; margin-top: 10px; }
 #trends > .inline { margin-bottom: 14px; }
 #session-gap { width: 76px; }
 #puzzle-progress { font-size: 14px; font-variant-numeric: tabular-nums; }
+.stats tbody tr.link { cursor: pointer; }
+.stats tbody tr.link:hover { background: var(--selected); }
+main[data-view=openings] { grid-template-columns: minmax(0, 1fr); }
+main[data-view=openings] #viewer { display: none; }
+#tree { display: grid; grid-template-columns: minmax(260px, 440px) minmax(0, 1fr); gap: 14px 24px; align-items: start; margin: 14px 0 20px; }
+#tree .controls { margin-top: 10px; }
+#tree h2 { margin: 12px 0 0; }
+#tree-path { display: flex; flex-wrap: wrap; margin: 0 0 8px; padding: 0; list-style: none; }
+#tree-path li:not(:last-child)::after { content: "›"; color: var(--muted); }
+#tree-path button { border: 0; background: none; padding: 4px 6px; }
+#tree-path button[aria-current] { font-weight: 600; }
+#tree-path button:hover { text-decoration: underline; }
+#openings-view summary { font-size: 17px; font-weight: 600; }
+#openings-view details > div { margin-top: 8px; }
+td .move { white-space: nowrap; }
+.trap { display: grid; gap: 4px; justify-items: start; min-width: 230px; }
+.gap h3 .open { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; white-space: normal; }
+.gap h3 .open:hover { text-decoration: underline; }
+.gap h3 .hint { font-weight: 400; }
 footer { padding: 0 20px 24px; }
 
 @media (max-width: 1100px) {
@@ -184,6 +203,9 @@ footer { padding: 0 20px 24px; }
   #viewer { position: static; order: -1; }
 }
 @media (max-width: 600px) {
+  #tree { grid-template-columns: minmax(0, 1fr); }
+  [role=tablist] { gap: 0; overflow-x: auto; }
+  [role=tab] { flex: 1 0 auto; padding: 6px 7px; }
   .board-row { flex-wrap: wrap; }
   .board-column { flex-basis: calc(100% - 30px); }
 }

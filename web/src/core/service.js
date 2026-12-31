@@ -6,6 +6,7 @@ import { checkGuess, insights, puzzles } from "./coaching.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
+import { openingReport, openingTree } from "./openings.js";
 import { trends } from "./trends.js";
 
 const MAX_BATCH = 500;
@@ -74,6 +75,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
       deleteFilter: (profile, name) => archive.deleteFilter(profile, name),
 
       insights: (profile, params) => insights(archive, profile, params),
+      openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),
+      openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
       checkPuzzle: (profile, answer) => checkGuess(archive, profile, answer, createEngine, SECONDS_PER_POSITION),

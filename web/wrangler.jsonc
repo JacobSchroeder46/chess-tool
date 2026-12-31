@@ -1,0 +1,6 @@
+// Cloudflare Workers: publishes dist/ as static files, without any server code.
+{
+  "name": "chess-tool",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

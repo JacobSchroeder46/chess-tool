@@ -7,7 +7,7 @@ import { SCRAMBLE_WINS, cleanFilters, selectGames } from "./filters.js";
 import { moveDurations, readPositions, replay } from "./pgn.js";
 import { parsePosition } from "./position.js";
 import { USERNAME, readChesscomRecord } from "./records.js";
-import { scoreText, tenth, whiteChance } from "./quality.js";
+import { capped, scoreText, tenth, whiteChance } from "./quality.js";
 
 const INDEXER_VERSION = 1; // raise this when the stored values change, to re-index every game
 const BATCH = 25; // games per transaction while indexing
@@ -55,7 +55,7 @@ export class Archive {
     this.db = db;
     this.onChange = onChange;
     this.lists = new Map(); // profile -> promise of its games, to filter without reading them again
-    this.summarized = new Map(); // profile -> what summaries() found last time
+    this.computed = { summaries: new Map(), lines: new Map() }; // profile -> what compute() found last time
   }
 
   /** Forget the games in memory, because the database has changed. */
@@ -385,13 +385,34 @@ export class Archive {
 
   /**
    * game id -> summary (see coaching.js), for the games that are analyzed or reach an
-   * endgame. Reading every analysis takes a while, so it is only done once for each.
+   * endgame.
    */
-  async summaries(profile) {
+  summaries(profile) {
+    return this.compute("summaries", profile, (game, analyzed) => game.color && (analyzed || game.endgames.length),
+      (game, run, positions) => summarizeGame(game, run?.rows ?? null, positions ?? null));
+  }
+
+  /**
+   * game id -> the hash of every position, and if the game is analyzed, White's
+   * evaluation of it and what the move before it lost. For the opening tree.
+   */
+  lines(profile) {
+    return this.compute("lines", profile, (game) => game.index_version && !game.skipped, (game, run, { zobrist, fens }) => ({
+      zobrist, black_first: fens[0]?.split(" ")[1] === "b",
+      evals: run?.rows.map((row) => capped({ cp: row.eval_cp, mate: row.mate_in })) ?? null,
+      cpl: run?.rows.map((row) => row.cpl) ?? null, win_drop: run?.rows.map((row) => row.win_drop) ?? null,
+    }));
+  }
+
+  /**
+   * game id -> read(game, deepest analysis, positions) for the wanted games. Reading
+   * every analysis takes a while, so it is only done once for each.
+   */
+  async compute(kind, profile, isWanted, read) {
     const [games, depths] = await Promise.all([this.games(profile), this.analyzedDepths(profile)]);
-    const known = this.summarized.get(profile), result = new Map(), missing = [];
+    const known = this.computed[kind].get(profile), result = new Map(), missing = [];
     for (const game of games) {
-      if (!game.color || (!depths.has(game.id) && !game.endgames.length)) continue;
+      if (!isWanted(game, depths.has(game.id))) continue;
       const version = [game.pgn_sha256, game.index_version, depths.get(game.id)].join();
       const old = known?.get(game.id);
       if (old?.version !== version) missing.push([game, version]);
@@ -400,10 +421,10 @@ export class Archive {
     for (let i = 0; i < missing.length; i += 100) {
       await transact(this.db, ["analyses", "positions"], "readonly", (tx) => Promise.all(missing.slice(i, i + 100).map(async ([game, version]) => {
         const [run, positions] = await Promise.all([deepest(tx, game.id), done(tx.objectStore("positions").get(game.id))]);
-        result.set(game.id, { version, ...summarizeGame(game, run?.rows ?? null, positions ?? null) });
+        result.set(game.id, { version, ...read(game, run, positions) });
       })));
     }
-    this.summarized.set(profile, result);
+    this.computed[kind].set(profile, result);
     return result;
   }
 
