@@ -15,7 +15,7 @@ const CAPPED_SECONDS = 0.5; // a limited strength is reached well before that
 const FULL_SECONDS = 1;
 
 /** Every position of a practice game, from its start. */
-function replayFrom({ fen, ucis = [] }) {
+export function replayFrom({ fen, ucis = [] }) {
   const boards = [setupPosition("chess", parseFen(fen).unwrap()).unwrap()];
   for (const uci of ucis) {
     const pos = boards.at(-1).clone(), parsed = parseUci(uci);

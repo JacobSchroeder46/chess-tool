@@ -10,7 +10,7 @@ const LISTED = 8; // openings to play and to avoid
 const number = (value) => (value === null ? "–" : String(Math.round(value)));
 
 /** showOpening({opening, color}) lists the games of an opening. */
-export function renderInsights(data, showOpening) {
+export function renderInsights(data, showOpening, recommend) {
   const { summary: s, openings, phases, endgames } = data;
   if (!s.games) return $("insights").replaceChildren(hint("No finished games match these filters."));
   const parts = [
@@ -19,18 +19,19 @@ export function renderInsights(data, showOpening) {
   ];
   if (s.analyzed < s.games) {
     parts.push(hint(`CPL and mistakes come from the ${s.analyzed.toLocaleString()} analyzed games. `
-      + "Use Queue Stockfish (Filtered Games) to add more."));
+      + "Use Analyze games to add more."));
   }
 
-  parts.push(heading("Openings to play and to avoid"));
+  parts.push(heading("Opening choices"));
+  if (openings.length) parts.push(hint("Results describe whole games. Choose Suggest for book moves matched to your opening habits and checked by Stockfish."));
   if (!data.judged_by_score) parts.push(hint("You're filtering by result, so openings are judged by CPL only."));
   const [play, avoid] = ["play", "avoid"].map((verdict) => openings.filter((o) => o.verdict === verdict).slice(0, LISTED));
   if (openings.length) parts.push(resultLegend());
-  if (play.length) parts.push(el("h3", { textContent: "Play" }), openingTable(play, showOpening));
-  if (avoid.length) parts.push(el("h3", { textContent: "Avoid, or study" }), openingTable(avoid, showOpening, true));
+  if (avoid.length) parts.push(el("h3", { textContent: "Worth reviewing" }), openingTable(avoid, showOpening, recommend, true));
+  if (play.length) parts.push(el("h3", { textContent: "Strong results" }), openingTable(play, showOpening, recommend));
   if (!play.length && !avoid.length) parts.push(hint(`No opening with ${data.min_games} or more games stands out.`));
   if (openings.length) {
-    parts.push(el("details", {}, el("summary", { textContent: `All ${openings.length} openings` }), openingTable(openings, showOpening)));
+    parts.push(el("details", { open: !play.length && !avoid.length }, el("summary", { textContent: `All ${openings.length} openings` }), openingTable(openings, showOpening, recommend)));
   }
 
   parts.push(heading("Things to work on"), ...data.focus.map(focus));
@@ -58,13 +59,16 @@ export function renderInsights(data, showOpening) {
   $("insights").replaceChildren(...parts);
 }
 
-function openingTable(openings, showOpening, withReasons = false) {
+function openingTable(openings, showOpening, recommend, withReasons = false) {
   const headers = ["Opening", "Games", "Win / draw / loss %", "Opening CPL", "CPL"];
   if (withReasons) headers.push("Why");
   return table(headers, openings.map((o) => {
     const open = el("button", { className: "open", textContent: `${o.eco} ${o.name}`, title: "Show these games" });
     open.addEventListener("click", () => showOpening({ opening: o.eco, color: o.color }));
     const name = el("div", {}, open, el("div", { className: "hint", textContent: `as ${capital(o.color)}` }));
+    const suggest = el("button", { className: "suggest", textContent: "Suggest →", title: "Find book moves for this opening" });
+    suggest.onclick = () => recommend(o);
+    name.append(suggest);
     const row = el("tr", {}, ...cells(name, o.games, resultBar(o), number(o.opening_cpl), number(o.cpl)));
     if (withReasons) row.append(...cells(capital(o.reasons.join("; "))));
     return row;

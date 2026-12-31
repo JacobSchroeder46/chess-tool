@@ -10,6 +10,16 @@ import { positionFen } from "./position.js";
 const PROMOTIONS = ["queen", "rook", "bishop", "knight"];
 const LETTERS = { queen: "q", rook: "r", bishop: "b", knight: "n", king: "k" };
 
+export function typedMove(input, choices) {
+  const norm = (s) => s.trim().replaceAll("0", "O").replace(/[+#=]/g, "");
+  const value = norm(input);
+  const exact = choices.find((m) => norm(m.san) === value || m.uci === value.toLowerCase());
+  if (exact) return exact;
+  const found = choices.filter((m) => norm(m.san).toLowerCase() === value.toLowerCase());
+  if (found.length !== 1) throw new Error("Enter a legal move such as Nf3 or g1f3.");
+  return found[0];
+}
+
 /** Every legal move with the position it leads to. Drops are left out: they have no starting square. */
 export function legalMoves(fen, variant = "chess", chess960 = false) {
   const pos = setupPosition(variant, parseFen(fen).unwrap()).unwrap();

@@ -326,7 +326,7 @@ export class Archive {
     moveDurations(shown.moves, record.time_control, record.time_class).forEach((spent, i) => { shown.moves[i].spent = spent; });
     return {
       ...Object.fromEntries(LIST_COLUMNS.map((name) => [name, record[name]])), ...shown,
-      note: annotation?.note ?? "", analysis,
+      note: annotation?.note ?? "", analysis, revision: record.pgn_sha256,
       index: positions ? { skipped: record.skipped, novelty_ply: record.novelty_ply, ...positions } : null,
     };
   }

@@ -21,13 +21,19 @@ export function resetPuzzles() {
   coverageRequest++;
   session = selection = coverage = null;
   recorded.clear();
+  $("puzzle-theme").value = "";
 }
 
 export function setUpPuzzles(parts) {
   board = parts;
   $("puzzle-status").addEventListener("change", guard(() => loadPuzzles()));
+  $("puzzle-theme").addEventListener("change", guard(() => loadPuzzles()));
   $("puzzle-refresh").addEventListener("click", guard(() => loadPuzzles(true)));
   $("puzzle-action").addEventListener("click", guard(() => {
+    if (session.theme && !selection.counts.all) {
+      $("puzzle-theme").value = "";
+      return loadPuzzles();
+    }
     if (!selection.counts.all) return $("clear").click();
     $("puzzle-status").value = "all";
     return loadPuzzles();
@@ -52,7 +58,8 @@ export function setUpPuzzles(parts) {
 export async function loadPuzzles(refresh = false) {
   const mine = ++request;
   const profile = board.profile(), filters = board.filters(), status = $("puzzle-status").value;
-  const key = JSON.stringify([profile, filters, status]);
+  const theme = $("puzzle-theme").value;
+  const key = JSON.stringify([profile, filters, status, theme]);
   if (session?.key !== key) {
     session = null;
     selection = coverage = null;
@@ -63,12 +70,17 @@ export async function loadPuzzles(refresh = false) {
     $("puzzle-next").disabled = true;
     $("puzzles-text").textContent = "Loading puzzles…";
   }
-  const [data] = await Promise.all([core("puzzleSelection", profile, filters, status), loadCoverage()]);
+  const [data] = await Promise.all([core("puzzleSelection", profile, filters, status, theme), loadCoverage()]);
   if (mine !== request || profile !== board.profile()) return;
 
   selection = data;
+  const available = Object.keys(data.themes);
+  if (theme && !available.includes(theme)) available.push(theme);
+  $("puzzle-theme").replaceChildren(new Option("All themes", ""), ...available.sort().map((name) =>
+    new Option(`${name} (${n(data.themes[name] ?? 0)})`, name)));
+  $("puzzle-theme").value = theme;
   if (refresh || !session?.started) {
-    session = { key, profile, status, filtered: Boolean(Object.keys(filters).length),
+    session = { key, profile, status, theme, filtered: Boolean(Object.keys(filters).length),
       order: data.order, offset: 0, list: [], started: false };
     await showPage(0);
     if (mine !== request) return;
@@ -101,7 +113,8 @@ function renderSummary() {
   const rows = [
     ["Games matching filters", games], ["Analyzed", analyzed], ["Eligible without analysis", waiting],
     ["Unsupported variant or no moves", excluded], ["Qualifying mistakes", occurrences],
-    ["Repeated positions removed", occurrences - counts.all], ["Distinct puzzles", counts.all],
+    ["Repeated positions removed", occurrences - selection.distinct], ["Distinct puzzles", selection.distinct],
+    ...(session.theme ? [[session.theme, counts.all]] : []),
     [$("puzzle-status").selectedOptions[0].dataset.name ?? "Current selection", counts[status]],
   ];
   $("puzzle-counts").replaceChildren(...rows.flatMap(([name, value]) =>
@@ -119,6 +132,8 @@ function renderSummary() {
     text = filtered ? "No games match these filters." : "Sync or import games to build your first puzzles.";
   } else if (!analyzed) {
     text = waiting ? "Analyze games to find your missed chances." : "No playable games here. Check for unsupported variants or missing moves.";
+  } else if (!counts.all && session.theme) {
+    text = "No matching puzzles for this theme.";
   } else if (!counts.all) {
     text = "No qualifying blunders, missed wins or missed mates in the analyzed games.";
     if (waiting) text += " Try analyzing more games.";
@@ -129,6 +144,7 @@ function renderSummary() {
     text = `${count(order.length, "puzzle")} · ` + (status === "due" ? "Due reviews first, then new positions." : "Big, recent mistakes first.");
   }
   if (!counts.all && filtered && !changed) action = "Clear filters";
+  if (!counts.all && session.theme && !changed) action = "All themes";
   $("puzzles-text").textContent = text;
   $("puzzle-action").hidden = !action;
   $("puzzle-action").textContent = action;
@@ -218,6 +234,7 @@ function showResult(text, state = "") {
 }
 
 function resetPuzzle() {
+  $("puzzle-drill").hidden = true;
   showResult("");
   $("puzzle-retry").hidden = true;
   $("puzzle-show").hidden = false;
@@ -290,7 +307,9 @@ async function check(game, guess) {
 
 function finish(result, text) {
   const over = result.correct || result.verdict === "shown";
+  $("puzzle-drill").hidden = !over;
   if (over && result.best_line.includes(" ")) text += ` Best line: ${result.best_line}.`;
+  if (over && result.themes?.length) text += " Engine move · " + result.themes.map((t) => t.name + ": " + t.why).join(" ");
   showResult(text, result.correct ? "right" : over ? "" : "wrong");
   $("puzzle-retry").hidden = $("puzzle-show").hidden = over;
   if (over) board.endPuzzle();

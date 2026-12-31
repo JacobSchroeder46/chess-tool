@@ -36,11 +36,13 @@ export function showSetup(show) {
 }
 
 async function start() {
-  const { side, level } = $("practice-setup").elements;
+  const { side, level, prediction, target } = $("practice-setup").elements;
   const { fen, chess960 } = page.position();
   localStorage.setItem("practice-level", level.value);
   const mine = ++request;
   const opened = new PracticeSession({ fen, side: side.value, level: level.value, chess960 });
+  Object.assign(opened, { prediction: prediction.value, target: Number(target.value), hints: 0, undos: 0, at: Date.now() });
+  $("practice-saved").textContent = "";
   starting = true;
   let result;
   try {
@@ -81,6 +83,7 @@ async function undo() {
   request++;
   thinking = hinting = false;
   session.undo();
+  session.undos++;
   await update();
 }
 
@@ -118,6 +121,7 @@ async function giveHint() {
     const result = await core("practiceHint", session.request);
     if (mine !== request || !result) return;
     hint = `Hint: ${result.move.san}${result.text ? ` (${result.text})` : ""}`;
+    session.hints++;
     page.draw(session.moves, result.move);
   } finally {
     if (mine === request) {

@@ -57,10 +57,10 @@ export class Engine {
   }
 
   /** Send a command and collect the lines up to the one starting with `until`. */
-  ask(command, until) {
+  ask(command, until, progress) {
     if (this.closed) return Promise.reject(this.closed);
     return new Promise((resolve, reject) => {
-      this.waiting = { until, lines: [], resolve, reject };
+      this.waiting = { until, lines: [], resolve, reject, progress };
       this.send(command);
     });
   }
@@ -68,6 +68,7 @@ export class Engine {
   receive(line) {
     if (!this.waiting) return;
     this.waiting.lines.push(line);
+    this.waiting.progress?.(line);
     if (!line.startsWith(this.waiting.until)) return;
     const { resolve, lines } = this.waiting;
     this.waiting = null;
@@ -98,6 +99,36 @@ export class Engine {
     const info = lines.map(parseInfo).findLast(Boolean);
     if (!info) throw new Error("Stockfish gave no evaluation");
     return info;
+  }
+
+  async searchLines(position, depth, seconds, count, progress) {
+    this.send(`setoption name MultiPV value ${count}`);
+    this.send(position);
+    // Update the bar while the full set of candidates is still being ranked.
+    let shown = 5;
+    const preview = progress && ((line) => {
+      if (Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1) !== 1) return;
+      const info = parseInfo(line);
+      if (info && info.depth > shown) {
+        shown = info.depth;
+        progress(info);
+      }
+    });
+    const lines = await this.ask(`go depth ${depth} movetime ${seconds * 1000}`, "bestmove", preview);
+    // Stockfish can stop partway through a new depth. Never mix two
+    // iterations, which could show the same candidate in two different slots.
+    const depths = new Map();
+    for (const line of lines) {
+      const info = parseInfo(line);
+      if (!info) continue;
+      const rank = Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1);
+      if (!depths.has(info.depth)) depths.set(info.depth, new Map());
+      depths.get(info.depth).set(rank, info);
+    }
+    const levels = [...depths.values()].reverse();
+    const full = levels.find((level) => level.size >= count) ?? levels.sort((a, b) => b.size - a.size)[0];
+    if (!full) throw new Error("Stockfish gave no evaluation");
+    return [...full.entries()].sort(([a], [b]) => a - b).slice(0, count).map(([, info]) => info);
   }
 
   /** The move it would play: {best, info}. With a limited strength that isn't the first of info.pv. */

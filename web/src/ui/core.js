@@ -25,6 +25,7 @@ function handleEngine({ engine: number, action, line }) {
 worker.onmessage = ({ data }) => {
   if (data.engine) return handleEngine(data);
   const { id, result, error } = data;
+  if (data.partial) return waiting.get(id)?.progress?.(data.partial);
   const { resolve, reject } = waiting.get(id);
   waiting.delete(id);
   if (error === undefined) resolve(result); else reject(new Error(error));
@@ -36,11 +37,19 @@ worker.onerror = (event) => {
 };
 
 export function core(method, ...args) {
+  return request(method, args);
+}
+
+export function liveSearch(position, progress) {
+  return request("liveEvaluation", [position], progress);
+}
+
+function request(method, args, progress) {
   if (broken) return Promise.reject(broken);
   return new Promise((resolve, reject) => {
     const id = ++lastId;
-    waiting.set(id, { resolve, reject });
-    worker.postMessage({ id, method, args });
+    waiting.set(id, { resolve, reject, progress });
+    worker.postMessage({ id, method, args, stream: Boolean(progress) });
   });
 }
 

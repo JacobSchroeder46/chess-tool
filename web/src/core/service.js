@@ -1,11 +1,13 @@
 // The operations the page can ask for. Each corresponds to an endpoint of ui_app.py.
 
 import { Archive } from "./archive.js";
-import { exportUserData, importUserData } from "./backup.js";
+import { exportUserData, importUserData, profileSummary } from "./backup.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
+import { LiveAnalysis } from "./live.js";
+import { reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
@@ -28,6 +30,9 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const imports = new Imports(archive, exclusively);
   const analyses = new AnalysisQueue(archive, createEngine);
   const practice = new Practice(createEngine, analyses);
+  const live = new LiveAnalysis(createEngine);
+  const advisor = new LiveAnalysis(createEngine);
+  let request = 0;
 
   const analysisStatus = async (profile, id) => {
     // Look at the job first: once it says "done", the result is in the database.
@@ -63,12 +68,32 @@ export function createService({ db, createEngine, exclusively, onChange, network
       syncStatus: (profile) => imports.status(profile),
 
       exportUserData: (profile) => exportUserData(archive, profile),
+      profileSummary: (profile) => profileSummary(archive, profile),
+      openingBook: async (fen, query) => (await import("./book.js")).openingBook(fen, query),
+      openingDecision: async (...args) => (await import("./advisor.js")).openingDecision(archive, ...args),
+      cancelSuggestions: () => { request++; advisor.stop(); },
+      suggestions: async (profile, color, fen) => {
+        const mine = ++request;
+        advisor.stop();
+        try {
+          return await (await import("./advisor.js")).suggest(archive, profile, color, fen, advisor, () => request !== mine);
+        } finally { if (mine === request) advisor.stop(); }
+      },
       importUserData: (profile, data) => importUserData(archive, profile, data),
 
       facets: (profile) => archive.facets(profile),
       games: (profile, params, limit, offset) => archive.search(profile, params, limit, offset),
       gamesPgn: (profile, params) => archive.exportPgn(profile, params),
       game: (profile, id) => archive.getGame(profile, id),
+      studyGame: async (profile, id) => {
+        const [game, studies] = await Promise.all([archive.getGame(profile, id), studyList(archive, profile, id)]);
+        return { ...game, studies: studies.filter((s) => s.revision === game.revision) };
+      },
+      reviewInbox: (profile, filters) => reviewInbox(archive, profile, filters),
+      saveStudy: (profile, id, study) => storeStudy(archive, profile, id, study),
+      deleteStudy: (profile, id, study) => storeStudy(archive, profile, id, study, true),
+      liveEvaluation: (request, progress) => live.evaluate(request, progress),
+      stopLive: () => live.stop(),
       saveAnnotations: (profile, id, note, tags) => archive.saveAnnotations(profile, id, note, tags),
       legalMoves,
 
@@ -81,7 +106,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
-      puzzleSelection: (profile, params, status) => puzzleSelection(archive, profile, params, status),
+      puzzleSelection: (profile, params, status, theme) => puzzleSelection(archive, profile, params, status, theme),
       puzzlePage: (profile, entries) => puzzlePage(archive, profile, entries),
       checkPuzzle: (profile, answer) => checkGuess(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
 

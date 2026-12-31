@@ -10,12 +10,12 @@
 </head>
 <body>
 <header>
-  <h1>Chess archive</h1>
+  <h1><img src="./piece/wN.svg" width="32" height="32" alt=""> Chess archive</h1>
   <label id="profile-picker" hidden>Profile <select id="profile"></select></label>
   <button id="sync" class="primary" hidden>Sync New Games</button>
   <span id="sync-state" class="status" role="status"></span>
   <span class="spacer"></span>
-  <button id="show-import" aria-expanded="false" aria-controls="import-panel" hidden>Lichess and PGN</button>
+  <button id="show-import" title="Import Lichess games or PGN" aria-expanded="false" aria-controls="import-panel" hidden>Import</button>
   <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
   <button id="show-shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   <button id="show-new" aria-expanded="false" aria-controls="new-form">New Profile</button>
@@ -24,7 +24,7 @@
 <form id="new-form" class="panel" hidden>
   <label>Chess.com username <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
   <button class="primary">Create profile</button>
-  <p class="hint">Your games, notes and analyses are kept in this browser, on this device. Nothing is uploaded: games come straight from Chess.com and Lichess, and Stockfish runs on your computer.</p>
+  <p class="hint">Your profile saves automatically in this browser on this device. Use Backup to keep a portable copy of your progress. Games come straight from Chess.com and Lichess. Stockfish runs on your computer.</p>
 </form>
 
 <div id="import-panel" class="panel" hidden>
@@ -41,11 +41,18 @@
 </div>
 
 <form id="backup-form" class="panel" hidden>
-  <button type="button" id="export-data">Export Backup (.json)</button>
+  <div id="profile-summary">
+    <div class="bar"><strong id="saved-profile"></strong><button type="button" id="refresh-profile">Refresh counts</button></div>
+    <dl id="profile-counts" role="status"></dl>
+    <p class="hint">Progress saves automatically here. Use the same browser profile and device to return. Live lines are temporary. Choose Analyze game to save a full analysis and rate each drill to record it.</p>
+    <p class="hint" id="storage-state"></p>
+    <p class="hint" id="last-export"></p>
+  </div>
+  <button type="button" class="primary" id="export-data">Export Backup (.json)</button>
   <label>Backup file <input name="file" type="file" accept=".json" required></label>
   <button>Import Backup</button>
   <p id="backup-result" role="status"></p>
-  <p class="hint">Clearing this browser's data for the site deletes everything in it, so export a backup now and then. It covers your notes, tags, saved filters, puzzle history and analyses. To get your games back, sync them again; for games from a PGN file, keep the file. Importing adds to what is here and deletes nothing; of two versions of a note or filter, the one edited last stays.</p>
+  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle history, reviews, saved practice attempts, notes, tags and saved filters. Keep original PGNs separately. To restore, create the same profile, sync or import its games first, then import the JSON file. Newer edits take priority.</p>
 </form>
 
 <p id="message" class="panel error" role="alert" hidden></p>
@@ -57,10 +64,18 @@
 
 <main id="main" hidden>
   <section aria-label="Games">
+    <div class="bar" id="library-bar">
+      <strong id="count" role="status"></strong>
+      <span class="spacer"></span>
+      <button id="show-filters" aria-expanded="false" aria-controls="filter-panel">Filters</button>
+      <button id="show-batch" aria-expanded="false" aria-controls="batch-form">Analyze games</button>
+    </div>
+    <div id="filter-panel" hidden>
     <div class="bar" id="saved-bar">
       <label>Saved filters <select id="saved-filter"></select></label>
       <button id="show-save" aria-expanded="false" aria-controls="save-form">Save filter</button>
       <button id="delete-filter" disabled>Delete</button>
+      <button id="download">Download filtered PGN</button>
       <form id="save-form" hidden>
         <input name="name" required maxlength="60" placeholder="Name" aria-label="Name for this filter" autocomplete="off">
         <button class="primary">Save</button>
@@ -128,11 +143,6 @@
       <label>More filters <select id="add-filter"></select></label>
       <button type="button" id="clear">Clear</button>
     </form>
-    <div class="bar">
-      <strong id="count" role="status"></strong>
-      <span class="spacer"></span>
-      <button id="download">Download Filtered PGN</button>
-      <button id="show-batch" aria-expanded="false" aria-controls="batch-form">Queue Stockfish (Filtered Games)</button>
     </div>
     <p id="index-note" class="hint" hidden></p>
     <form id="batch-form" class="box" hidden>
@@ -152,6 +162,64 @@
       <button role="tab" id="tab-openings" data-view="openings" aria-controls="openings-view" aria-selected="false" tabindex="-1">Openings</button>
       <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1">Trends</button>
       <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1">Puzzles</button>
+      <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1">Review</button>
+    </div>
+    <div id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <div id="review-editor" hidden>
+        <div class="bar"><h2 id="review-position"></h2><span class="spacer"></span><span class="hint" role="status" id="study-status"></span></div>
+        <div id="review-path" class="bar"></div>
+        <div class="bar" id="review-tools">
+          <button id="review-pin">Pin to compare</button><button id="review-blind">Blind review</button>
+          <button id="review-star" aria-pressed="false">★ Pin</button>
+          <button id="review-delete" hidden>Delete</button>
+        </div>
+        <div id="compare" hidden>
+          <div id="compare-board" class="board" role="img"></div>
+          <div>
+            <strong id="compare-title"></strong><p id="compare-diff" class="hint"></p>
+            <div class="bar"><button id="compare-prev" aria-label="Previous comparison move">◀</button><button id="compare-next" aria-label="Next comparison move">▶</button>
+              <button id="compare-close">Unpin</button></div>
+            <label class="inline">Explore <select id="compare-move"></select></label>
+          </div>
+        </div>
+        <details id="drawing-tools"><summary>Arrows and highlights</summary>
+        <div class="bar" id="mark-tools">
+          <button aria-pressed="false" id="mark-mode">Draw</button>
+          <select aria-label="Annotation color" id="mark-color"><option value="green">Green</option><option value="red">Red</option><option value="blue">Blue</option><option value="gold">Gold</option></select>
+          <button id="clear-marks">Clear marks</button>
+          <span class="hint" id="mark-tip">Right-drag for an arrow or right-click a square. On touch, choose Draw and tap twice.</span>
+        </div>
+        </details>
+        <form id="study-form" autocomplete="off">
+          <label>Bookmark<input name="title" maxlength="150" placeholder="What do you want to remember?"></label>
+          <label>Position note<textarea name="note" rows="3" maxlength="20000" placeholder="Your idea in this position"></textarea></label>
+          <details>
+            <summary>Decision journal</summary>
+            <div class="study-grid">
+              <label>Candidate moves<input name="candidates" maxlength="2000"></label>
+              <label>Expected reply<input name="reply" maxlength="2000"></label>
+              <label>Plan<input name="plan" maxlength="2000"></label>
+              <label>My evaluation<input name="estimate" maxlength="2000"></label>
+              <label>Confidence<select name="confidence"><option value="">Choose…</option><option>Guess</option><option>Unsure</option><option>Confident</option></select></label>
+              <label>Time pressure<input name="pressure" placeholder="Time left or time spent" maxlength="2000"></label>
+              <label>What happened?<select name="cause"><option value="">Choose…</option><option>Missed candidate</option><option>Overlooked reply</option><option>Misjudged outcome</option><option>Forgot preparation</option><option>Rushed move</option><option>Good decision</option><option>Other</option></select></label>
+              <label>Theme<input name="theme" maxlength="150" placeholder="Rook endings"></label>
+            </div>
+            <label>Question for review<input name="question" maxlength="2000"></label>
+            <label>Takeaway<textarea name="lesson" rows="2" maxlength="2000"></textarea></label>
+          </details>
+        </form>
+        <div class="bar"><button id="review-save" class="primary">Save position</button><button id="review-print">Print diagram</button><button id="review-export">Study PGN</button></div>
+        <div id="review-attempts"></div>
+        <details id="review-turns"><summary>Key decisions in this game</summary><div id="review-events"></div></details>
+      </div>
+      <div class="bar"><h2>Saved for review</h2><span class="spacer"></span><button id="review-due">Review due</button></div>
+      <div class="bar">
+        <input type="search" id="review-search" aria-label="Search saved positions" placeholder="Search notes and players">
+        <select id="review-scope" aria-label="Show saved positions"><option value="all">Matching games</option><option value="game">Current game</option><option value="due">Due now</option><option value="pinned">Pinned</option></select>
+      </div>
+      <p id="review-count" class="hint"></p>
+      <div id="review-list"></div>
     </div>
     <div id="games-view" role="tabpanel" aria-labelledby="tab-games">
     <div class="table-wrap">
@@ -184,13 +252,24 @@
         </div>
         <div>
           <ol id="tree-path" aria-label="Moves up to this position"></ol>
+          <div class="switcher" role="group" aria-label="Opening explorer">
+            <button id="browse-book" aria-pressed="true">Book</button>
+            <button id="browse-style" aria-pressed="false">For you</button>
+            <button id="browse-games" aria-pressed="false">My games</button>
+            <button id="browse-engine" aria-pressed="false">Engine</button>
+          </div>
+          <div id="tree-book" class="book"></div>
+          <div id="tree-style" hidden></div>
+          <div id="tree-engine" hidden></div>
+          <div id="tree-personal" hidden>
           <p id="tree-about" role="status"></p>
           <h2 id="tree-turn"></h2>
           <div id="tree-moves"></div>
-          <p class="hint">Click a move, or play one of them on the board. Positions reached by different move orders count together. Eval is White's average, in pawns; CPL is what the move loses on average. Both come from your analyzed games.</p>
+          <p class="hint">Transpositions count together. Eval shows White's average in pawns. CPL shows the average centipawn loss in your analyzed games.</p>
+          </div>
         </div>
       </div>
-      <details open>
+      <details>
         <summary>Repertoire gaps (<span id="gaps-count">0</span>)</summary>
         <div id="gaps-content"></div>
       </details>
@@ -206,6 +285,7 @@
     <div id="puzzles" role="tabpanel" aria-labelledby="tab-puzzles" hidden>
       <div class="bar">
         <label class="inline">Show <select id="puzzle-status"><option value="due">Due / Unsolved</option><option value="failed">Failed</option><option value="solved">Solved</option><option value="all">All</option></select></label>
+        <label class="inline">Theme <select id="puzzle-theme"><option value="">All themes</option></select></label>
         <span class="spacer"></span>
         <span id="puzzle-progress" role="status"></span>
       </div>
@@ -239,14 +319,26 @@
   </section>
 
   <section id="viewer" aria-label="Selected game">
-    <p id="no-game" class="hint">Select a game to see it on the board.</p>
+    <div id="no-game"><img src="./piece/wN.svg" alt="" width="58" height="58"><h2>Choose a game to analyze</h2>
+      <p class="hint">Or explore a new line from the starting position.</p><button id="start-book">Explore openings</button></div>
     <div id="game" hidden>
       <div class="board-row">
-        <div id="eval-bar" hidden><div id="eval-fill"></div></div>
         <div class="board-column">
           <div class="player" id="top-player"><span class="name"></span><span class="clock"></span></div>
-          <div id="board" class="board" role="img"></div>
+          <div id="board-frame">
+            <div id="eval-bar" hidden><div id="eval-fill"></div></div>
+            <div id="board" class="board" role="img"></div>
+          </div>
           <div class="player" id="bottom-player"><span class="name"></span><span class="clock"></span></div>
+          <div id="live-score" class="full-game" role="status" hidden></div>
+          <div class="controls">
+            <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮</button>
+            <button id="prev" class="full-game" aria-label="Previous move" title="Previous (←)">◀</button>
+            <button id="play" class="full-game" title="Play or pause (Space)">Play</button>
+            <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
+            <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
+            <button id="flip" title="Flip board (F)">Flip</button>
+          </div>
           <div id="graph" class="full-game" hidden>
             <div class="bar">
               <div class="choices" role="group" aria-label="Graph">
@@ -266,21 +358,19 @@
             <p id="graph-note" class="hint" hidden></p>
           </div>
           <input id="scrub" class="full-game" type="range" min="0" value="0" aria-label="Position in game">
-          <div class="controls">
-            <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮</button>
-            <button id="prev" class="full-game" aria-label="Previous move" title="Previous (←)">◀</button>
-            <button id="play" class="full-game" title="Play or pause (Space)">Play</button>
-            <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
-            <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
-            <button id="flip" title="Flip board (F)">Flip</button>
+          <div class="controls full-game">
             <button id="practice-show" class="full-game" aria-expanded="false" aria-controls="practice-setup">Play From Here</button>
+            <button id="study-save" class="full-game">Save for review</button>
           </div>
           <form id="practice-setup" class="box full-game" hidden>
             <label>Your side <select name="side"><option value="white">White</option><option value="black">Black</option></select></label>
             <label>Stockfish's strength <select name="level"></select></label>
+            <label>My prediction <select name="prediction"><option value="">Optional</option><option>Win</option><option>Draw</option><option>Loss</option></select></label>
+            <label>Target moves <input name="target" type="number" min="1" max="500" placeholder="Optional"></label>
             <button class="primary">Start</button>
             <p class="hint">Strengths are Stockfish's own Elo estimate, not a Chess.com or Lichess rating.</p>
           </form>
+          <details class="full-game options"><summary>Playback settings</summary>
           <form id="playback" class="playback full-game" aria-label="Playback settings">
             <label>Mode <select name="mode"><option value="step">Step</option><option value="clock">Real Clock</option></select></label>
             <label>Speed <select name="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
@@ -288,6 +378,7 @@
             <label title="Longest time a move stays on screen">Max cap (s) <input name="max" type="number" min="0.02" max="600" step="any" value="6"></label>
           </form>
           <p id="pace-note" class="hint full-game" hidden></p>
+          </details>
         </div>
         <div class="side">
           <div id="puzzle">
@@ -299,6 +390,7 @@
               <button id="puzzle-show">Show answer</button>
               <button id="puzzle-next">Next puzzle</button>
               <button id="puzzle-game">Open full game</button>
+              <button id="puzzle-drill" hidden>Train this position</button>
             </div>
           </div>
           <div id="practice">
@@ -309,30 +401,84 @@
               <button id="practice-retry" class="primary" hidden>Try again</button>
               <button id="practice-undo">Undo move</button>
               <button id="practice-hint">Hint</button>
+              <button id="practice-save">Save attempt</button>
               <button id="practice-exit">Exit to game</button>
             </div>
             <p id="practice-moves"></p>
+            <span class="hint" id="practice-saved" role="status"></span>
             <p id="practice-note" class="hint" hidden>Your queued Stockfish analysis is paused and goes on when you exit.</p>
           </div>
           <p id="meta" class="full-game"></p>
           <p id="notice" class="hint full-game" hidden></p>
           <div id="line" class="line full-game" hidden><span id="line-text"></span> <button id="end-line">Back to game</button></div>
+          <div id="top-lines" class="full-game" hidden>
+            <div class="bar">
+              <strong>Stockfish</strong><span class="spacer"></span>
+              <button id="pv-settings" aria-controls="pv-options" aria-expanded="false">Settings</button>
+            </div>
+            <div id="pv-options" class="bar" hidden>
+              <select id="pv-count" aria-label="Number of top lines"><option value="1">1 line</option><option value="2">2 lines</option><option value="3" selected>3 lines</option><option value="4">4 lines</option><option value="5">5 lines</option></select>
+              <select id="pv-depth" aria-label="Live search depth limit"><option value="12">Depth 12</option><option value="16" selected>Depth 16</option><option value="20">Depth 20</option><option value="24">Depth 24</option></select>
+            </div>
+            <div id="pv-list"></div>
+            <div class="pv-footer"><p id="pv-note" class="hint"></p><button id="pv-wrap" aria-pressed="false">Wrap lines</button></div>
+          </div>
+          <div id="study-continuations" class="bar full-game"></div>
           <div id="promotion" class="line" hidden></div>
+          <div class="switcher full-game" role="group" aria-label="Board panel">
+            <button id="show-moves" aria-pressed="true">Moves</button>
+            <button id="show-book" aria-pressed="false">Book</button>
+            <button id="show-tools" aria-pressed="false">Tools</button>
+          </div>
           <ol id="moves" class="full-game"></ol>
-          <p id="position-eval" class="hint full-game"></p>
+          <div id="game-book" class="full-game" hidden>
+            <div id="board-book" class="book"></div>
+            <button id="explore-position">Explore in Openings →</button>
+          </div>
+          <div id="board-tools" class="full-game" hidden>
+          <div class="bar full-game" id="study-inputs">
+            <form class="bar" id="move-form"><input name="move" aria-label="Enter a move in algebraic or coordinate notation" placeholder="Nf3 or g1f3" maxlength="12" autocomplete="off"><button>Move</button></form>
+            <label class="inline"><input id="live-on" type="checkbox" checked> Live eval</label>
+            <button id="study-blind">Blind review</button>
+          </div>
           <p id="position-info" class="hint full-game"></p>
-          <div class="bar full-game"><button id="find-position">Find games with this position</button> <button id="explore-position">Explore in Openings</button></div>
-          <div class="bar full-game"><label class="inline">Depth <input id="analyse-depth" type="number" min="6" max="30"></label> <button id="analyse" title="Queue this game (A)">Queue Stockfish (Selected Game)</button> <span id="analysis-state" class="hint" role="status"></span></div>
+          <button id="find-position">Find games with this position</button>
+          <label class="inline">Full game depth <input id="analyse-depth" type="number" min="6" max="30"></label>
+          </div>
+          <p id="position-eval" class="hint full-game"></p>
+          <button class="primary full-game" id="analyse" title="Queue Stockfish for this game (A)">Analyze game</button>
+          <span id="analysis-state" class="hint full-game" role="status"></span>
         </div>
       </div>
+      <details id="game-notes" class="options full-game"><summary>Game notes and tags</summary>
       <form id="annotations" class="full-game">
         <label>Tags, separated by commas <input name="tags" autocomplete="off"></label>
         <label>Notes <textarea name="note" rows="4" maxlength="20000"></textarea></label>
         <div class="bar"><button>Save</button> <span id="saved" class="hint" role="status"></span></div>
       </form>
+      </details>
     </div>
   </section>
 </main>
+<dialog id="blind" aria-labelledby="blind-heading">
+  <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
+  <p id="blind-prompt"></p>
+  <div class="board" id="blind-board" role="img"></div>
+  <form class="bar" id="blind-form">
+    <input name="guess" placeholder="Nf3 or g1f3" aria-label="Your move" autocomplete="off" maxlength="12">
+    <button class="primary">Check move</button><button type="button" id="blind-hint">Hint</button><button type="button" id="blind-reveal">Reveal</button>
+  </form>
+  <p role="status" id="blind-feedback"></p>
+  <div id="blind-result" hidden>
+    <button id="blind-continue">Play the reply</button>
+    <p id="blind-lesson"></p>
+    <p class="hint">Schedule your next review</p>
+    <div class="bar" id="blind-grade">
+      <button data-rating="again">Again · 10 min</button><button data-rating="hard">Hard · 1 day</button>
+      <button data-rating="good">Good · 3 days</button><button data-rating="easy">Easy · 7 days</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="shortcuts" aria-labelledby="shortcuts-title">
   <form method="dialog" class="bar"><h2 id="shortcuts-title">Keyboard shortcuts</h2><span class="spacer"></span><button>Close</button></form>
   <dl>
@@ -342,6 +488,7 @@
     <dt><kbd>F</kbd></dt><dd>Flip the board</dd>
     <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous game in the list</dd>
     <dt><kbd>A</kbd></dt><dd>Queue Stockfish on this game</dd>
+    <dt><kbd>T</kbd></dt><dd>Edit game tags</dd>
     <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
   </dl>
   <p class="hint">In Openings, <kbd>←</kbd> goes back a move and <kbd>Home</kbd> to the start. In puzzles and practice only <kbd>F</kbd> and <kbd>?</kbd> work. All are off while you type.</p>

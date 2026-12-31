@@ -54,6 +54,7 @@ self.onmessage = async ({ data }) => {
   try {
     if (method === "start") methods = start();
     const known = await methods;
+    if (method === "liveEvaluation" && data.stream) args.push((partial) => self.postMessage({ id, partial }));
     self.postMessage({ id, result: method === "start" ? null : await known[method](...args) });
   } catch (error) {
     self.postMessage({ id, error: error?.message || String(error) });

@@ -10,6 +10,7 @@ import { cleanFilters } from "./filters.js";
 import { readBoards, replay } from "./pgn.js";
 import { positionFen, positionKey, writeUci } from "./position.js";
 import * as history from "./puzzle-history.js";
+import { motifs } from "./motifs.js";
 import { capped, gradeMove, scoreText, tenth, whole } from "./quality.js";
 
 const MIN_GAMES = 5; // below this an opening gets no verdict
@@ -89,7 +90,8 @@ export function summarizeGame(game, rows, positions) {
     const before = rows[ply - 1];
     if (before.best_move_uci && (row.severity === "blunder" || row.missed === "missed_win"
       || (row.missed === "missed_mate" && (row.severity || Math.abs(before.mate_in) <= SHORT_MATE)))) {
-      puzzles.push({ ply, position: before.position, win_drop: row.win_drop, missed: row.missed });
+      puzzles.push({ ply, position: before.position, win_drop: row.win_drop, missed: row.missed,
+        themes: motifs(before.position, before.best_move_uci).map((tag) => tag.name) });
     }
   }
   const sign = game.color === "white" ? 1 : -1;
@@ -205,7 +207,7 @@ function focusPoints(phases, endgames) {
  * puzzles, then ones that went wrong too recently to be due. The answers are left
  * out, so that the page can't give them away.
  */
-export async function puzzleSelection(archive, profile, params, status = "all") {
+export async function puzzleSelection(archive, profile, params, status = "all", theme = "") {
   if (!LISTS.includes(status)) throw new Error(`The list should be one of ${LISTS.join(", ")}`);
   const [chosen, summaries, attempts] = await Promise.all(
     [archive.find(profile, params), archive.summaries(profile), history.loadAttempts(archive, profile)]);
@@ -220,7 +222,11 @@ export async function puzzleSelection(archive, profile, params, status = "all") 
   for (const item of mistakes.sort(orderBy((item) => [-item.rank, -item.game.id, item.ply]))) {
     if (!unique.has(item.position)) unique.set(item.position, { ...item, state: states.get(item.position) ?? history.UNTRIED });
   }
-  const all = [...unique.values()];
+  const themes = {};
+  for (const entry of unique.values()) {
+    for (const name of entry.themes) themes[name] = (themes[name] ?? 0) + 1;
+  }
+  const all = [...unique.values()].filter((item) => !theme || item.themes.includes(theme));
   const urgency = ({ due, last_result }) => (due ? 0 : last_result === null ? 1 : 2);
   const groups = {
     all,
@@ -235,7 +241,7 @@ export async function puzzleSelection(archive, profile, params, status = "all") 
     if (!state.due && (next_review === null || state.due_at < next_review)) next_review = state.due_at;
   }
   return {
-    occurrences: mistakes.length, next_review,
+    occurrences: mistakes.length, distinct: unique.size, themes, next_review,
     counts: Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, group.length])),
     progress: history.progress(attempts),
     // Freeze the order without replaying every game or sending any solutions.
@@ -287,6 +293,7 @@ export async function checkGuess(archive, profile, { gameId, ply, guess, timeTak
     throw new Error("There is no such puzzle any more. Refresh the list.");
   }
   const { position, ...result } = await judge(readBoards(pgn), ply, guess, before, played, run.depth, createEngine, seconds);
+  if (expectedPosition && (result.correct || guess === null)) result.themes = motifs(before.position, before.best_move_uci);
   if (timeTaken !== null) {
     const outcome = result.correct ? "solved" : guess === null ? "revealed" : "failed";
     const attempts = await history.recordAttempt(archive, profile, position, outcome, timeTaken);

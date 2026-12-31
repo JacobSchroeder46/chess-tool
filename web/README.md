@@ -8,8 +8,28 @@ It has everything the Python app has: syncing, the filterable game list, board a
 playback, notes, position search, Stockfish analysis, insights, puzzles with spaced
 repetition, trends, and backups. Only here:
 
-- The Openings tab: a tree of the moves you played, gaps in your repertoire, and
-  opening traps.
+- **Openings** lets you explore the [Lichess opening book](opening-data/README.md),
+  your games, and Stockfish from the same position. Search by name or ECO,
+  click through a line, or play a legal move on the board. Book counts measure
+  named variations. **My games** has actual results and sample sizes.
+- **Insights → Suggest** jumps to a book decision in the selected opening,
+  weighting repeated evaluation losses and how often you reached the board.
+  **Openings → For you** checks moves for the side you chose. It looks at
+  your first eight moves in up to 80 recent standard games of that color,
+  including all results. With fewer than five eligible games it skips style
+  ranking. For larger samples it scores familiar moves, move timing and
+  patterns such as development, pawn pushes and captures. Stockfish checks
+  up to four candidates plus its preferred move if in the book, at up to
+  depth 13. The app filters out missed wins, missed mates, grade flags and
+  losses above 60 centipawns. These short searches are estimates.
+- **Moves / Book / Tools** switches the game sidebar. Live analysis follows
+  the board into variations. Select any move in a Stockfish line to follow it.
+  Settings adjusts the depth and number of lines. **Analyze game** saves
+  full-game grades and feeds the original game's graph and puzzles.
+- **Save for review** remembers a branch, annotations and a decision journal.
+  Review can compare boards, export a study PGN and run a blind drill. Rate
+  the drill to save its moves and schedule another try. Practice attempts
+  have a separate save button. The recorded game stays unchanged.
 - A graph of the evaluation and both clocks under the board. Click or drag to jump.
 - Play From Here: practice against Stockfish from the position on the board, at about
   1350, 1600, 1900 or 2200 Elo (its own estimate) or at full strength. Queued analyses
@@ -23,6 +43,17 @@ repetition, trends, and backups. Only here:
   profile also starts a new list. Reopening a position during the same profile
   visit is practice until its next review. Accuracy and streaks are profile-wide.
 
+## Keeping a profile
+
+Open this site in the same browser profile on the same device to resume.
+The **Backup** panel counts records saved in IndexedDB, including completed
+analyses, puzzle attempts and reviews. Export a JSON backup before clearing
+site data, moving to another device or changing the site address. Store
+original PGN files separately. On the new device create the matching profile,
+sync or import the games, then import the JSON. Older backups still work.
+Analyses require matching game revisions. Reviews from changed revisions
+can be reattached explicitly at a matching board. There is no cloud sync.
+
 ## Commands
 
     npm ci --ignore-scripts
@@ -31,12 +62,13 @@ repetition, trends, and backups. Only here:
     npm run build      # writes dist/
     npm run preview    # serves dist/ with the headers from public/_headers
 
-For an optional end-to-end puzzle check, build first. With Google Chrome installed,
+For optional end-to-end checks, build first. With Google Chrome installed,
 run the following from `web/`. This uses a temporary browser profile, synthetic
 games and the bundled Stockfish engine. Playwright is only needed for this check.
 
     npm install --no-save --ignore-scripts playwright-core
     node scripts/check-puzzles.mjs
+    node scripts/check-study.mjs
 
 ## Publishing
 

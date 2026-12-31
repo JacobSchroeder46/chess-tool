@@ -59,6 +59,10 @@ async function check(page) {
   await click("#show-backup");
   await click("#puzzle-breakdown summary");
   assert.deepEqual(await get("#puzzle-counts dd").allTextContents(), ["64", "63", "1", "0", "63", "2", "61", "61"]);
+  await page.selectOption("#puzzle-theme", "Quiet move");
+  await wait("#puzzle-counts", "Quiet move");
+  await page.selectOption("#puzzle-theme", "");
+  await wait("#puzzle-range", "1–30 of 61");
 
   await click("#puzzle-list li:nth-child(30) button");
   await click("#puzzle-show");
@@ -106,6 +110,7 @@ async function check(page) {
   assert.match(await get("#puzzle-progress").innerText(), /3 first tries/);
   await page.selectOption("#puzzle-status", "all");
   await wait("#puzzle-range", "1–30 of 61");
+  await click("#show-filters");
   await page.selectOption("#filters [name=color]", "black");
   await wait("#puzzles-text", "No games match");
   await click("#puzzle-action");
@@ -144,6 +149,19 @@ async function check(page) {
   await page.selectOption("#profile", "tester");
   await get("#puzzle-list li").first().waitFor();
   assert.match(await get("#puzzle-range").innerText(), /^1–30/);
+  await click("#puzzle-list li:first-child button");
+  assert(!await get("#puzzle-drill").isVisible());
+  await click("#puzzle-show");
+  await wait("#puzzle-result", "Quiet move");
+  await click("#puzzle-drill");
+  await wait("#blind-prompt", "White to move");
+  assert.equal(await get("#scrub").inputValue(), "2");
+  await click("#blind-close");
+  await page.reload();
+  await click("#show-backup");
+  await get("#profile-counts dd").first().waitFor();
+  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["64", "64", "4", "0", "0", "0"]);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
 }
 

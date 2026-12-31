@@ -7,7 +7,11 @@ import { core, started } from "./core.js";
 import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from "./dom.js";
 import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { renderInsights } from "./insights.js";
-import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings } from "./openings.js";
+import { renderLive, setupLive, stopLive } from "./live.js";
+import { initStudy, study } from "./study.js";
+import { typedMove } from "../core/legal.js";
+import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
 import { guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
 import { neighbor, shortcutFor } from "./shortcuts.js";
@@ -23,6 +27,7 @@ let game = null;           // the open game, as sent by the core worker, or a pu
 let ply = 0;               // position shown: 0 is the start
 let flipped = false;
 let line = null;           // moves tried on the board: [{san, fen, from, to}]
+let future = [];           // the rest of a variation after stepping back
 let legal = [];            // legal moves in the position shown
 let picked = null;         // square picked up
 let arrow = null;          // a move to point out: {from, to}
@@ -83,6 +88,7 @@ async function openProfile(key) {
   $("lichess-form").elements.username.value = lichess;
   $("pgn-form").elements.username.value = username;
   $("backup-result").textContent = "";
+  if (!$("backup-form").hidden) refreshSummary().catch(showError);
   closeGame();
   setFilters({});
   showSaved([]);
@@ -256,6 +262,9 @@ async function loadGames() {
   if (mine !== listRequest) return;  // filters changed meanwhile
 
   const { total, games } = data;
+  const active = Object.keys(params).length;
+  $("show-filters").textContent = active ? `Filters · ${active}` : "Filters";
+  $("show-filters").classList.toggle("filtered", active > 0);
   $("count").textContent = `${total.toLocaleString()} ${total === 1 ? "game" : "games"}`;
   $("download").disabled = total === 0;
   $("games").replaceChildren(...games.map(gameRow));
@@ -304,6 +313,8 @@ function gameRow(g) {
 // --- Selected game ---------------------------------------------------------
 
 function closeGame() {
+  stopLive();
+  study.leave(true);
   endPractice();
   game = null;
   annotationsDirty = false;
@@ -324,7 +335,9 @@ async function openGame(id, startPly = 0) {
   opening = id;
   let data;
   try {
-    data = await core("game", profile, id);
+    await study.flush();
+    if (mine !== gameRequest) return;
+    data = await core("studyGame", profile, id);
   } finally {
     if (mine === gameRequest) opening = null;
   }
@@ -360,10 +373,14 @@ async function openGame(id, startPly = 0) {
 }
 
 function showOnBoard(data) {
+  study.leave();
+  stopLive();
+  future = [];
   stopPlaying();
   endPractice();
   showSetup(false);
   game = data;
+  $("viewer").scrollTop = 0;
   flipped = game.color === "black";
   line = null;
   annotationsDirty = false;
@@ -372,6 +389,8 @@ function showOnBoard(data) {
   $("game").hidden = false;
   $("game").classList.toggle("puzzle", Boolean(game.puzzle));
   $("game").classList.remove("practice");
+  $("show-book").disabled = game.variant !== "chess" || game.chess960 || !game.fens.length;
+  if ($("show-book").disabled || game.puzzle) selectPanel("moves");
 }
 
 const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
@@ -403,6 +422,7 @@ function renderMoves() {
       button.append(el("small", { className: "new", textContent: "new", title: "First position not in your earlier games" }));
     }
     const mark = MARKS[moveGrade(index + 1)];
+    if (game.studies?.some((s) => s.ply === index + 1)) button.append(el("small", { textContent: "◆", title: "Saved for review" }));
     if (mark) button.append(el("small", { className: "mark", textContent: mark }));
     button.title = [describeGrade(index + 1), move.spent !== null ? `Took ${formatClock(move.spent)}` : ""].filter(Boolean).join(". ");
     button.dataset.ply = index + 1;
@@ -410,6 +430,7 @@ function renderMoves() {
     row.append(button);
   });
   $("moves").replaceChildren(...rows);
+  markCurrentMove();
 }
 
 // --- Board -----------------------------------------------------------------
@@ -419,6 +440,7 @@ const shownMove = () => (line ? line.at(-1) : game.moves[ply - 1]);
 
 function show(newPly) {
   line = null;
+  future = [];
   ply = Math.max(0, Math.min(game.moves.length, newPly));
   renderPosition();
 }
@@ -447,17 +469,28 @@ function renderPosition() {
   $("scrub").value = ply;
   $("scrub").disabled = !game.moves.length;
   $("first").disabled = $("prev").disabled = ply === 0 && !line;
-  $("next").disabled = $("last").disabled = ply === game.moves.length || Boolean(line);
+  $("last").disabled = ply === game.moves.length && !line;
+  $("next").disabled = !future.length && (ply === game.moves.length || Boolean(line));
   $("play").disabled = !game.moves.length;
   markCurrentMove();
   if (!game.puzzle) moveCursor();
   $("line").hidden = !line;
-  if (line) $("line-text").textContent = `Trying: ${line.map((m) => m.san).join(" ")}`;
+  if (line && !game.puzzle && !practice()) {
+    const path = [...line, ...future];
+    $("line-text").replaceChildren("Variation ", ...path.map((move, i) => {
+      const button = el("button", { textContent: move.san });
+      button.setAttribute("aria-pressed", String(i === line.length - 1));
+      button.addEventListener("click", () => branch(ply, path.slice(0, i + 1), path.slice(i + 1)));
+      return button;
+    }));
+  }
+  study.position();
+  if (!$("game-book").hidden && !game.puzzle && !practice()) boardBook(shownFen()).catch(showError);
   loadLegal();
 }
 
 function renderBoard() {
-  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal, arrow });
+  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal, arrow, marks: study.marks() });
 }
 
 function renderPlayers() {
@@ -489,7 +522,7 @@ async function loadLegal() {
   if (practice() && !practice().ownTurn) return;
   if (!game.variant || playTimer) return;
   // A puzzle has no scrubber. Accept the first move as soon as the board opens.
-  if (!game.puzzle) await new Promise((resolve) => setTimeout(resolve, 120));
+  if (!game.puzzle && !line) await new Promise((resolve) => setTimeout(resolve, 90));
   if (mine !== legalRequest) return;
   const moves = await core("legalMoves", shownFen(), game.variant, game.chess960).catch(() => []);
   if (mine === legalRequest) legal = moves;
@@ -518,17 +551,44 @@ function tryMove(move) {
   if (game.puzzle && !game.over) return guard(() => guessMove(move))();
   // Playing the move from the game itself simply steps forward.
   if (!line && game.fens[ply + 1] === move.fen) return show(ply + 1);
+  future = [];
   line = [...(line || []), move];
   renderPosition();
 }
 
 function step(by) {
   if (line && by < 0) {
+    future.unshift(line.at(-1));
     line = line.length > 1 ? line.slice(0, -1) : null;
+    renderPosition();
+  } else if (by > 0 && future.length) {
+    line = [...(line ?? []), future.shift()];
     renderPosition();
   } else if (!line) {
     show(ply + by);
   }
+}
+
+function branch(anchor, moves, remaining = [], orientation = flipped) {
+  stopPlaying();
+  if (endPractice()) $("game").classList.remove("practice");
+  showSetup(false);
+  ply = anchor;
+  flipped = orientation;
+  line = moves.length ? moves : null;
+  future = remaining;
+  arrow = null;
+  renderPosition();
+}
+
+function follow(moves) {
+  let anchor = ply;
+  const path = [...(line ?? []), ...moves];
+  while (path.length && game.moves[anchor]?.uci === path[0].uci) {
+    path.shift();
+    anchor++;
+  }
+  branch(anchor, path);
 }
 
 /** Go to a ply by hand. */
@@ -579,9 +639,11 @@ function scheduleMove() {
 }
 
 function stopPlaying() {
+  const playing = playTimer;
   clearTimeout(playTimer);
   playTimer = null;
   $("play").textContent = "Play";
+  if (playing && game) renderEval();
 }
 
 function togglePlay() {
@@ -589,6 +651,7 @@ function togglePlay() {
   shownAt = performance.now();
   show(ply === game.moves.length ? 0 : ply);
   scheduleMove();
+  stopLive();
   $("play").textContent = "Pause";
 }
 
@@ -669,12 +732,14 @@ function renderEval() {
   $("eval-bar").hidden = !evaluation;
   $("eval-bar").classList.toggle("flipped", flipped);
   $("position-eval").textContent = "";
-  if (!evaluation) return;
-  $("eval-fill").style.height = `${evaluation.white_pct}%`;
-  const grade = ply ? describeGrade(ply) : "";
-  const better = grade && game.analysis.evals[ply - 1].best;
-  $("position-eval").textContent = `Evaluation ${evaluation.text}${evaluation.best ? `, best move ${evaluation.best}` : ""}.`
-    + (grade ? ` ${moveName(ply)}: ${grade}. ${better} was better.` : "");
+  if (evaluation) {
+    $("eval-fill").style.height = `${evaluation.white_pct}%`;
+    const grade = ply ? describeGrade(ply) : "";
+    const better = grade && game.analysis.evals[ply - 1].best;
+    $("position-eval").textContent = `Saved evaluation ${evaluation.text}${evaluation.best ? `, best move ${evaluation.best}` : ""}.`
+      + (grade ? ` ${moveName(ply)}: ${grade}. ${better} was better.` : "");
+  }
+  renderLive(game, ply, line, practice() || game.puzzle || playTimer || $("blind").open || view === "openings");
 }
 
 function renderAnalysis({ job, analysis }) {
@@ -700,6 +765,7 @@ function renderAnalysis({ job, analysis }) {
     drawGraph();
     markCurrentMove();
     renderEval();
+    study.position();
   }
 }
 
@@ -723,6 +789,7 @@ async function pollAnalysis(id) {
 
 let view = "games";
 function showView(name) {
+  if (view === "openings" && name !== view) stopExplorer();
   view = name;
   $("main").dataset.view = name;
   for (const tab of document.querySelectorAll("[role=tab]")) {
@@ -731,9 +798,11 @@ function showView(name) {
     tab.tabIndex = selected ? 0 : -1;
     $(tab.getAttribute("aria-controls")).hidden = !selected;
   }
+  if (game) renderEval();
+  if (name === "review") study.position();
 }
 
-const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends };
+const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends, review: () => study.inbox() };
 
 // The list is always loaded: its count and download belong to the filter, not to a tab.
 const loadView = () => Promise.all([loadGames(), views[view]()]);
@@ -764,8 +833,38 @@ let insightsRequest = 0;
 async function loadInsights() {
   const mine = ++insightsRequest;
   const data = await core("insights", profile, filterParams());
-  if (mine === insightsRequest) renderInsights(data, showGames);
+  if (mine === insightsRequest) renderInsights(data, showGames, guard(async ({ eco, color }) => {
+    const decision = await core("openingDecision", profile, filterParams(), eco, color);
+    if (mine !== insightsRequest || view !== "insights") return;
+    exploreFrom(decision.path, undefined, color, decision.context);
+    goExplorer();
+  }));
 }
+
+const goExplorer = guard(async () => {
+  stopPlaying();
+  showView("openings");
+  await loadOpenings();
+  if (view === "openings") $("tree").scrollIntoView({ block: "start" });
+});
+$("start-book").onclick = () => { resetOpenings(); goExplorer(); };
+
+const boardBook = createBook("board-book", follow);
+function selectPanel(name) {
+  for (const [key, id] of Object.entries({ moves: "moves", book: "game-book", tools: "board-tools" })) {
+    $("show-" + key).setAttribute("aria-pressed", String(name === key));
+    $(id).hidden = name !== key;
+  }
+  if (name === "book") boardBook(shownFen()).catch(showError);
+  if (name === "moves") markCurrentMove();
+}
+for (const key of ["moves", "book", "tools"]) $("show-" + key).onclick = () => selectPanel(key);
+function disclose(trigger, content, open = $(content).hidden) {
+  $(content).hidden = !open;
+  $(trigger).setAttribute("aria-expanded", String(open));
+}
+$("show-filters").onclick = () => disclose("show-filters", "filter-panel");
+$("pv-settings").onclick = () => disclose("pv-settings", "pv-options");
 
 let trendsRequest = 0;
 async function loadTrends() {
@@ -780,6 +879,22 @@ $("session-gap").addEventListener("change", guard(async () => {
   if (!$("session-gap").value || !$("session-gap").reportValidity()) return;
   localStorage.setItem("session-gap", $("session-gap").value);
   await loadTrends();
+}));
+
+setupLive({ redraw: renderEval, follow, arrow(move) { arrow = move; renderBoard(); } });
+initStudy({
+  state: () => ({ game, profile, ply, line, flipped, beforePractice, practice: practice(), view }),
+  openGame, branch, filters: filterParams, saveFile, renderBoard, renderEval, renderMoves, stopPlaying,
+  review: () => { showView("review"); return study.inbox(); },
+});
+$("move-form").addEventListener("submit", guard(async () => {
+  const input = $("move-form").elements.move;
+  const fen = shownFen();
+  const move = typedMove(input.value, await core("legalMoves", fen, game.variant, game.chess960));
+  if (game && shownFen() === fen && !game.puzzle && !practice()) {
+    tryMove(move);
+    input.value = "";
+  }
 }));
 
 setUpPuzzles({
@@ -929,7 +1044,7 @@ $("new-form").addEventListener("submit", guard(async () => {
   form.reset();
   togglePanel($("show-new"), form, false);
   // Ask the browser not to delete this site's data when the disk fills up.
-  navigator.storage?.persist?.();
+  navigator.storage?.persist?.().catch(() => {});
   await loadProfiles(created.key);
 }));
 
@@ -945,8 +1060,33 @@ $("sync").addEventListener("click", guard(() => startSync("syncChesscom")));
 
 for (const [name, panel] of [["import", "import-panel"], ["backup", "backup-form"]]) {
   const button = $(`show-${name}`), form = $(panel);
-  button.addEventListener("click", () => togglePanel(button, form, form.hidden));
+  button.addEventListener("click", () => {
+    togglePanel(button, form, form.hidden);
+    if (name === "backup" && !form.hidden) refreshSummary().catch(showError);
+  });
 }
+
+let snapshotRequest = 0;
+async function refreshSummary() {
+  const key = profile, mine = ++snapshotRequest;
+  $("saved-profile").textContent = profileName() + " · Saved in this browser";
+  $("profile-counts").replaceChildren("Checking saved records…");
+  const last = localStorage.getItem("last-export-" + key);
+  $("last-export").textContent = last ? "Last export requested here on " + new Date(last).toLocaleString() + ". Check your downloads for the file."
+    : "No backup export recorded here yet.";
+  $("storage-state").textContent = "";
+  await study.flush();
+  const [counts, persistent] = await Promise.all([core("profileSummary", key),
+    navigator.storage?.persisted?.().catch(() => undefined)]);
+  if (mine !== snapshotRequest || profile !== key) return;
+  const labels = { games: "Games", analyzed: "Games analyzed", puzzles: "Puzzle attempts",
+    positions: "Saved positions", drills: "Rated drills", practice: "Practice attempts" };
+  $("profile-counts").replaceChildren(...Object.entries(labels).map(([id, name]) =>
+    el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: counts[id].toLocaleString() }))));
+  $("storage-state").textContent = persistent ? "Persistent storage is enabled. Clearing site data still removes this profile."
+    : "Your browser may remove site data if storage runs low. Keep a backup.";
+}
+$("refresh-profile").addEventListener("click", guard(refreshSummary));
 
 // Games of a second player would mix into every statistic, so ask first.
 function confirmPlayer(player) {
@@ -973,22 +1113,47 @@ $("pgn-form").addEventListener("submit", guard(() => {
 }));
 
 $("export-data").addEventListener("click", guard(async () => {
-  const data = await core("exportUserData", profile);
+  const key = profile;
+  await study.flush();
+  const data = await core("exportUserData", key);
+  if (key !== profile) return;
   saveFile(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), `${data.username}_user_data_${today()}.json`);
+  localStorage.setItem("last-export-" + key, data.exported_at);
+  await refreshSummary();
 }));
 $("backup-form").addEventListener("submit", guard(async () => {
+  const key = profile;
   $("backup-result").textContent = "";
   const file = $("backup-form").elements.file.files[0];
   const data = await file.text().then(JSON.parse).catch(() => null);
+  if (profile !== key) return;
   if (!data || typeof data !== "object") throw new Error("That file isn't a user data backup.");
   if (data.username && String(data.username).toLowerCase() !== profile
     && !confirm(`This backup is from the profile ${data.username}. Import it into ${profileName()}?`)) return;
-  const n = await core("importUserData", profile, data);
+  await study.flush();
+  if (profile !== key) return;
+  const n = await core("importUserData", key, data);
+  if (profile !== key) return;
   let text = `Added ${n.notes} notes, ${n.tags} tags, ${n.saved_filters} saved filters, ${n.puzzle_attempts} puzzle attempts `
     + `and ${n.analyses} analyses.`;
   if (n.kept_newer) text += ` Kept ${n.kept_newer} that you had edited more recently.`;
+  if (n.studies) {
+    text += ` Restored ${n.studies} saved positions.`;
+    if (game?.id) {
+      const current = game;
+      const restored = await core("studyGame", key, current.id);
+      if (profile !== key) return;
+      current.studies = restored.studies;
+      if (game === current) {
+        study.position();
+        renderBoard();
+        renderMoves();
+      }
+    }
+  }
   if (n.unknown_games) text += ` ${n.unknown_games} games aren't in this profile yet: sync them, then import again.`;
   $("backup-result").textContent = text;
+  await refreshSummary();
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
 }));
 
@@ -1050,7 +1215,7 @@ $("older").addEventListener("click", guard(async () => { offset += PAGE_SIZE; aw
 
 enableDragging($("board"), {
   // With a finger only in practice, where the board doesn't scroll the page: see style.css.
-  canDrag: (square, event) => (event.pointerType === "mouse" || practice()) && legal.some((move) => move.from === square),
+  canDrag: (square, event) => !study.drawing() && (event.pointerType === "mouse" || practice()) && legal.some((move) => move.from === square),
   pickUp(square) { picked = square; $("promotion").hidden = true; renderBoard(); },
   drop(square) {
     if (square && legal.some((move) => move.from === picked && move.to === square)) return clickSquare(square);
@@ -1060,7 +1225,7 @@ enableDragging($("board"), {
 });
 $("board").addEventListener("click", (event) => {
   const square = event.target.closest(".square");
-  if (square) clickSquare(square.dataset.square);
+  if (square && !study.tap(square.dataset.square)) clickSquare(square.dataset.square);
 });
 $("first").addEventListener("click", () => jump(0));
 $("prev").addEventListener("click", () => { stopPlaying(); step(-1); });
@@ -1073,6 +1238,7 @@ $("playback").addEventListener("change", changePlayback);
 $("playback").addEventListener("submit", (event) => event.preventDefault());
 $("find-position").addEventListener("click", guard(async () => {
   setFilters({ position: shownFen() });
+  disclose("show-filters", "filter-panel", true);
   showSaved(saved);
   showView("games");
   await loadView();
@@ -1127,6 +1293,7 @@ let clicked = null;
 document.addEventListener("pointerdown", (event) => { clicked = event.target.closest?.("button, a, summary") ?? null; });
 
 document.addEventListener("keydown", (event) => {
+  if ($("blind").open) return;
   const action = shortcutFor(event, {
     view, game: Boolean(game), puzzle: Boolean(game?.puzzle), practice: Boolean(practice()), help: $("shortcuts").open,
     clicked: clicked !== null && clicked === document.activeElement,
@@ -1134,6 +1301,10 @@ document.addEventListener("keydown", (event) => {
   if (!action || $("main").hidden) return;
   event.preventDefault();
   if (action === "help") return toggleHelp();
+  if (action === "tags") {
+    $("game-notes").open = true;
+    return $("annotations").elements.tags.focus();
+  }
   if (action.startsWith("tree-")) return openingsKey(event.key);
   if (action === "next-game" || action === "previous-game") return goToNeighbor(action === "next-game" ? 1 : -1);
   if (action === "play") document.activeElement.blur(); // or letting go of Space presses the button in Firefox
@@ -1151,7 +1322,7 @@ $("annotations").addEventListener("submit", guard(async () => {
   }
   await Promise.all([loadFacets(), loadGames()]);
 }));
-window.addEventListener("beforeunload", (event) => { if (annotationsDirty) event.preventDefault(); });
+window.addEventListener("beforeunload", (event) => { if (annotationsDirty || study.writing()) event.preventDefault(); });
 
 $("analyse").addEventListener("click", guard(async () => {
   const id = game.id;

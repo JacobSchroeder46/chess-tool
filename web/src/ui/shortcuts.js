@@ -1,7 +1,7 @@
 // Which key does what, and when. The page carries it out: see its keydown listener.
 
 const STEPS = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last" };
-const KEYS = { ...STEPS, f: "flip", " ": "play", j: "next-game", k: "previous-game", a: "analyse", "?": "help" };
+const KEYS = { ...STEPS, f: "flip", " ": "play", j: "next-game", k: "previous-game", a: "analyse", t: "tags", "?": "help" };
 const TREE = { ArrowLeft: "tree-back", Home: "tree-reset" };
 
 /**

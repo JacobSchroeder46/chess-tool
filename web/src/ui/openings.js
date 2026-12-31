@@ -1,6 +1,9 @@
 // The Openings tab: the tree of moves on a board of its own, repertoire gaps and traps.
 
 import { drawBoard } from "./board.js";
+import { createBook } from "./book.js";
+import { legalMoves } from "../core/legal.js";
+import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
 import { $, capital, cells, el, formatDate, guard, hint, percent, resultBar, resultLegend, table } from "./dom.js";
 
@@ -10,6 +13,7 @@ let root; // FEN the path starts from; undefined for the normal starting positio
 let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
 let tree = null; // the position shown, as last received
 let picked = null;
+let book, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const pawns = (cp) => (cp === null ? "–" : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(2)}`);
@@ -20,8 +24,12 @@ const lineText = (moves) => moves.map((move, i) => numbered(move, i === 0)).join
 
 export function setUpOpenings(parts) {
   page = parts;
+  book = createBook("tree-book", (moves) => goTo([...path, ...moves], root));
+  for (const key of ["book", "style", "games", "engine"]) {
+    $("browse-" + key).onclick = guard(() => { mode = key; return renderPanel(); });
+  }
   for (const color of ["white", "black"]) {
-    $(`as-${color}`).addEventListener("click", guard(() => { chosen = color; return loadOpenings(); }));
+    $(`as-${color}`).addEventListener("click", guard(() => { chosen = color; context = ""; return loadOpenings(); }));
   }
   $("tree-back").addEventListener("click", guard(back));
   $("tree-reset").addEventListener("click", guard(() => goTo([])));
@@ -35,24 +43,31 @@ export function setUpOpenings(parts) {
   $("tree-board").addEventListener("click", guard((event) => {
     const name = event.target.closest(".square")?.dataset.square;
     if (!name || !tree) return;
-    const move = tree.moves.find((m) => m.from === picked && m.to === name);
+    const options = choices.filter((m) => m.from === picked && m.to === name);
+    const piece = options.length > 1 ? prompt("Promote to q, r, b or n", "q")?.toLowerCase() : null;
+    const move = options.length > 1 ? options.find((m) => m.promotion === piece) : options[0];
     if (move) return play(move);
-    picked = picked !== name && tree.moves.some((m) => m.from === name) ? name : null;
+    picked = picked !== name && choices.some((m) => m.from === name) ? name : null;
     renderBoard();
   }));
 }
 
 /** Back to the starting position, for another profile. */
 export function resetOpenings() {
+  stopExplorer();
+  mode = "book";
+  context = "";
   root = undefined;
   path = [];
   tree = null;
 }
 
 /** Show the position after these moves, seen by the given color. */
-export function exploreFrom(moves, start, color) {
+export function exploreFrom(moves, start, color, reason = "") {
   root = start;
   path = moves;
+  mode = reason ? "style" : "book";
+  context = reason;
   if (color) chosen = color;
 }
 
@@ -90,6 +105,7 @@ async function loadTree() {
 }
 
 function goTo(moves, start) {
+  context = "";
   root = start;
   path = moves;
   return loadTree();
@@ -98,13 +114,87 @@ const play = (move) => goTo([...path, move], root);
 const back = () => (path.length ? goTo(path.slice(0, -1), root) : undefined);
 
 function renderBoard() {
-  drawBoard($("tree-board"), { fen: tree.fen, move: path.at(-1), flipped: perspective() === "black", picked, moves: tree.moves });
+  drawBoard($("tree-board"), { fen: tree.fen, move: path.at(-1), flipped: perspective() === "black", picked, moves: choices });
+}
+
+export function stopExplorer() {
+  panelRequest++;
+  treeRequest++;
+  reportRequest++;
+  core("cancelSuggestions").catch(() => {});
+  if (mode === "engine") core("stopLive").catch(() => {});
+}
+
+function trail(moves) {
+  const row = el("div", { className: "book-path" });
+  moves.forEach((m, i) => {
+    const button = el("button", { textContent: m.san, title: "Play through " + m.san });
+    button.onclick = guard(() => {
+      const extra = moves.slice(0, i + 1).map((m, j) => {
+        const [, turn, , , , num] = (j ? moves[j - 1].fen : tree.fen).split(" ");
+        return { ...m, color: turn === "w" ? "white" : "black", number: Number(num) };
+      });
+      return goTo([...path, ...extra], root);
+    });
+    row.append(button);
+  });
+  return row;
+}
+
+async function renderPanel() {
+  if (!tree) return;
+  const mine = ++panelRequest;
+  core("cancelSuggestions").catch(() => {});
+  core("stopLive").catch(() => {});
+  for (const key of ["book", "style", "games", "engine"]) {
+    $("browse-" + key).setAttribute("aria-pressed", String(mode === key));
+    $("tree-" + (key === "games" ? "personal" : key)).hidden = mode !== key;
+  }
+  if (mode === "games") return;
+  if (mode === "book") return book(tree.fen);
+  const panel = $("tree-" + mode);
+  if (mode === "style" && !tree.own_turn) {
+    panel.replaceChildren(hint("Choose an opponent reply below or play it on the board to get your next recommendation."));
+    $("tree-book").hidden = false;
+    return book(tree.fen);
+  }
+  panel.replaceChildren(hint("Checking this position with Stockfish…"));
+  if (mode === "engine") {
+    const lines = await core("liveEvaluation", { fen: root ?? INITIAL_FEN, ucis: path.map((m) => m.uci ?? m.from + m.to), depth: 16, count: 3 });
+    if (!lines || mine !== panelRequest) return;
+    panel.replaceChildren(hint("Stockfish · White’s perspective"), ...lines.map((l) =>
+      el("div", { className: "engine-line" }, el("strong", { textContent: l.text }), trail(l.moves))));
+    return;
+  }
+  const advice = await core("suggestions", page.profile(), perspective(), tree.fen);
+  if (mine !== panelRequest || !advice) return;
+  panel.replaceChildren(el("h2", { textContent: advice.title ?? "Book choices" }));
+  if (context) panel.append(hint(context));
+  if (!advice.checked) return panel.append(hint("No further book moves to check. Use Engine to continue."));
+  panel.append(hint(advice.sample >= 5
+    ? `Based on your first eight moves in ${advice.sample} recent games as ${capital(perspective())}, across all results.`
+    : "Fewer than five recent games for this side. Showing screened book options without a style preference."));
+  for (const [i, pick] of advice.picks.slice(0, 3).entries()) {
+    const play = el("button", { className: "pick", textContent: pick.moves[0].san + " · " + pick.name });
+    play.onclick = guard(() => goTo([...path, pick.moves[0]], root));
+    const section = el("section", { className: "advice" }, play,
+      hint(pick.reason || "Book alternative"), hint(`${pick.eco} · White eval ${pick.score} · ${pick.loss} cp loss · depth ${pick.depth}`));
+    if (!i) section.prepend(el("strong", { className: "hint", textContent: pick.fit ? "Recommended for your style" : "Book choice" }));
+    if (pick.reply.length) section.append(trail([pick.moves[0], ...pick.reply]));
+    panel.append(section);
+  }
+  if (!advice.picks.length) panel.append(hint("None of these book choices passed the engine check. Try Engine for alternatives."));
+  if (advice.excluded.length) panel.append(hint("Screened out · " + advice.excluded.map((m) => m.san + " (" + m.loss + " cp loss)").join(", ")));
+  panel.append(hint(`Stockfish prefers ${advice.best} (${advice.score}). Checked ${advice.checked} book moves at up to depth 13. Lines show engine replies. Moves losing over 60 centipawns or flagged as mistakes are excluded. Scores are estimates.`));
 }
 
 function renderTree() {
   const hadFocus = $("tree-moves").contains(document.activeElement);
   picked = null;
+  const [, turn, , , , num] = tree.fen.split(" ");
+  choices = legalMoves(tree.fen).map((move) => ({ ...move, number: Number(num), color: turn === "w" ? "white" : "black" }));
   renderBoard();
+  guard(renderPanel)();
   $("tree-back").disabled = !path.length;
   $("tree-reset").disabled = !path.length && !root;
   $("tree-games").disabled = !tree.games;
@@ -130,7 +220,7 @@ function renderTree() {
     const button = el("button", { type: "button", className: "open move", textContent: numbered(move, true) });
     const row = el("tr", { className: "link" }, ...cells(button, `${move.games.toLocaleString()} (${percent(move.share)})`, resultBar(move),
       percent(move.score), move.opponent_rating ?? "–", pawns(move.eval_cp), cpl(move.cpl)));
-    row.addEventListener("click", guard(() => play(move))); // clicks on the button get here as well
+    row.addEventListener("click", guard(() => play(choices.find((m) => m.san === move.san))));
     return row;
   });
   $("tree-moves").replaceChildren(table(["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"], rows), resultLegend());
@@ -176,5 +266,5 @@ function renderReport(report) {
       + `Found by Stockfish in the ${games(report.analyzed)} you have analyzed, of ${report.games.toLocaleString()}.`),
     ...byResult, ...(report.traps.length
       ? [table(["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], report.traps.map(trapRow)), ...more(report.traps, report.total.traps)]
-      : [hint(report.analyzed ? "None found so far. Analyzing more games may bring some to light." : "Analyze some games first: use Queue Stockfish (Filtered Games).")]));
+      : [hint(report.analyzed ? "None found so far. Analyzing more games may bring some to light." : "Use Analyze games to check your openings.")]));
 }

@@ -66,7 +66,7 @@ export function drawGraph() {
   }
   $("graph-legend-eval").hidden = !shown.evals;
   $("graph-legend-clocks").hidden = !shown.clocks;
-  $("graph-note").textContent = data.evals ? "" : "Queue Stockfish to add the evaluation.";
+  $("graph-note").textContent = data.evals ? "" : "Analyze the full game to plot its evaluation.";
   $("graph-note").hidden = Boolean(data.evals);
 
   const plot = $("graph-plot");

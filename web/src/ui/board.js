@@ -2,7 +2,7 @@
 
 import { el } from "./dom.js";
 
-function parseFen(fen) {
+export function parseFen(fen) {
   const squares = {};
   // Crazyhouse adds pockets in [brackets] and marks promoted pieces with "~".
   const ranks = fen.split(" ")[0].replace(/\[.*\]/, "").replace(/~/g, "").split("/");
@@ -20,7 +20,7 @@ function parseFen(fen) {
 const SVG = "http://www.w3.org/2000/svg";
 
 /** An arrow from square to square, over the whole board. */
-function arrowPicture({ from, to }, flipped) {
+function arrowPicture({ from, to, color }, flipped) {
   const place = (name) => {
     const x = name.charCodeAt(0) - 97 + 0.5, y = 8.5 - Number(name[1]);
     return flipped ? [8 - x, 8 - y] : [x, y];
@@ -31,6 +31,7 @@ function arrowPicture({ from, to }, flipped) {
   const picture = document.createElementNS(SVG, "svg"), shaft = document.createElementNS(SVG, "line"), head = document.createElementNS(SVG, "polygon");
   picture.setAttribute("viewBox", "0 0 8 8");
   picture.setAttribute("class", "arrow");
+  if (color) picture.setAttribute("data-ink", color);
   for (const [name, value] of Object.entries({ x1, y1, x2: base[0], y2: base[1] })) shaft.setAttribute(name, value);
   head.setAttribute("points", [[x2, y2], [base[0] - dy * 0.24, base[1] + dx * 0.24], [base[0] + dy * 0.24, base[1] - dx * 0.24]].join(" "));
   picture.append(shaft, head);
@@ -83,7 +84,7 @@ export function enableDragging(board, { canDrag, pickUp, drop }) {
  * there, or null; `picked` the square picked up, and `moves` what can be played.
  * `arrow` {from, to} points out a move.
  */
-export function drawBoard(board, { fen, move, flipped, picked, moves, arrow = null }) {
+export function drawBoard(board, { fen, move, flipped, picked, moves, arrow = null, marks = [] }) {
   const pieces = parseFen(fen);
   const targets = new Set(moves.filter((m) => m.from === picked).map((m) => m.to));
   const files = flipped ? "hgfedcba" : "abcdefgh";
@@ -97,6 +98,8 @@ export function drawBoard(board, { fen, move, flipped, picked, moves, arrow = nu
       square.classList.toggle("moved", Boolean(move) && (move.from === name || move.to === name));
       square.classList.toggle("picked", picked === name);
       square.classList.toggle("target", targets.has(name));
+      const highlight = marks.find((m) => m.from === name && m.to === name);
+      if (highlight) square.dataset.ink = highlight.color;
       if (pieces[name]) square.append(el("img", { src: `./piece/${pieces[name]}.svg`, alt: "", draggable: false }));
       if (file === files[0]) square.append(el("span", { className: "coord rank", textContent: rank }));
       if (rank === ranks[7]) square.append(el("span", { className: "coord file", textContent: file }));
@@ -104,6 +107,11 @@ export function drawBoard(board, { fen, move, flipped, picked, moves, arrow = nu
       squares.push(square);
     }
   }
-  board.replaceChildren(...squares, ...(arrow ? [arrowPicture(arrow, flipped)] : []));
-  board.setAttribute("aria-label", move ? `Position after ${move.san}` : "Starting position");
+  const arrows = marks.filter((m) => m.from !== m.to);
+  if (arrow) arrows.push(arrow);
+  board.replaceChildren(...squares, ...arrows.map((m) => arrowPicture(m, flipped)));
+  const names = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" };
+  const description = Object.entries(pieces).map(([sq, code]) => `${code[0] === "w" ? "White" : "Black"} ${names[code[1]]} ${sq}`);
+  const turn = fen.split(" ")[1] === "w" ? "White" : "Black";
+  board.setAttribute("aria-label", `${move ? "After " + move.san + ". " : ""}${turn} to move. ${description.join(", ")}`);
 }
