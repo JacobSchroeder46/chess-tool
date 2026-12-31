@@ -6,7 +6,8 @@ analysis, opening and endgame insights, puzzles made from your own mistakes, and
 trends such as tilt, time of day and results against each opponent.
 
 There are two versions. They can exchange notes, tags, saved filters and puzzle
-history through a backup file. The web version also has an opening explorer.
+history through a backup file. The web version also has an
+opening explorer, a graph of every game, and practice against Stockfish.
 
 ## Web version
 

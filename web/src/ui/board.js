@@ -17,11 +17,73 @@ function parseFen(fen) {
   return squares;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+
+/** An arrow from square to square, over the whole board. */
+function arrowPicture({ from, to }, flipped) {
+  const place = (name) => {
+    const x = name.charCodeAt(0) - 97 + 0.5, y = 8.5 - Number(name[1]);
+    return flipped ? [8 - x, 8 - y] : [x, y];
+  };
+  const [x1, y1] = place(from), [x2, y2] = place(to), length = Math.hypot(x2 - x1, y2 - y1);
+  const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
+  const base = [x2 - dx * 0.42, y2 - dy * 0.42]; // of the arrowhead
+  const picture = document.createElementNS(SVG, "svg"), shaft = document.createElementNS(SVG, "line"), head = document.createElementNS(SVG, "polygon");
+  picture.setAttribute("viewBox", "0 0 8 8");
+  picture.setAttribute("class", "arrow");
+  for (const [name, value] of Object.entries({ x1, y1, x2: base[0], y2: base[1] })) shaft.setAttribute(name, value);
+  head.setAttribute("points", [[x2, y2], [base[0] - dy * 0.24, base[1] + dx * 0.24], [base[0] + dy * 0.24, base[1] - dx * 0.24]].join(" "));
+  picture.append(shaft, head);
+  return picture;
+}
+
+/**
+ * Let pieces be dragged. canDrag(square, event) tells whether one may be picked up there,
+ * pickUp(square) shows it as picked, and drop(square) ends it, with null if it was let
+ * go off the board or not moved. Presses without moving stay ordinary clicks.
+ */
+export function enableDragging(board, { canDrag, pickUp, drop }) {
+  let drag = null, dragged = false;
+  const end = (event, square) => {
+    if (drag?.id !== event.pointerId) return;
+    const { active, from } = drag;
+    drag = null;
+    if (!active) return;
+    drop(square === from ? null : square);
+    setTimeout(() => { dragged = false; }, 50); // the click comes at once, if at all
+  };
+  board.addEventListener("pointerdown", (event) => {
+    dragged = false;
+    const square = event.target.closest(".square")?.dataset.square;
+    if (event.button === 0 && !drag && square && canDrag(square, event)) drag = { id: event.pointerId, from: square, x: event.clientX, y: event.clientY, active: false };
+  });
+  board.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) < 5) return;
+      if (!canDrag(drag.from, event)) { drag = null; return; } // the position has changed since
+      drag.active = dragged = true;
+      board.setPointerCapture(event.pointerId);
+      pickUp(drag.from);
+    }
+    const piece = board.querySelector(`[data-square="${drag.from}"] img`);
+    piece?.classList.add("dragged");
+    if (piece) piece.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  board.addEventListener("pointerup", (event) =>
+    end(event, document.elementFromPoint(event.clientX, event.clientY)?.closest(".square")?.dataset.square ?? null));
+  board.addEventListener("pointercancel", (event) => end(event, null));
+  // The click that may follow a drag isn't one.
+  board.addEventListener("click", (event) => { if (dragged) event.stopImmediatePropagation(); }, true);
+}
+
 /**
  * Draw a position into a .board element. `move` {san, from, to} is the one that led
  * there, or null; `picked` the square picked up, and `moves` what can be played.
+ * `arrow` {from, to} points out a move.
  */
-export function drawBoard(board, { fen, move, flipped, picked, moves }) {
+export function drawBoard(board, { fen, move, flipped, picked, moves, arrow = null }) {
   const pieces = parseFen(fen);
   const targets = new Set(moves.filter((m) => m.from === picked).map((m) => m.to));
   const files = flipped ? "hgfedcba" : "abcdefgh";
@@ -42,6 +104,6 @@ export function drawBoard(board, { fen, move, flipped, picked, moves }) {
       squares.push(square);
     }
   }
-  board.replaceChildren(...squares);
+  board.replaceChildren(...squares, ...(arrow ? [arrowPicture(arrow, flipped)] : []));
   board.setAttribute("aria-label", move ? `Position after ${move.san}` : "Starting position");
 }

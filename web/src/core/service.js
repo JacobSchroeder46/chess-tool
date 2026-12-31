@@ -2,11 +2,12 @@
 
 import { Archive } from "./archive.js";
 import { exportUserData, importUserData } from "./backup.js";
-import { checkGuess, insights, puzzles } from "./coaching.js";
+import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
-import { AnalysisQueue, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
+import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
 import { openingReport, openingTree } from "./openings.js";
+import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
 
 const MAX_BATCH = 500;
@@ -26,11 +27,12 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const archive = new Archive(db, onChange);
   const imports = new Imports(archive, exclusively);
   const analyses = new AnalysisQueue(archive, createEngine);
+  const practice = new Practice(createEngine, analyses);
 
   const analysisStatus = async (profile, id) => {
     // Look at the job first: once it says "done", the result is in the database.
     const job = analyses.status(profile, id);
-    const copy = job && { ...job };
+    const copy = job && { ...job, paused: analyses.paused };
     return { job: copy, analysis: await archive.getAnalysis(id) };
   };
   const batchStatus = (profile) => ({ batch: analyses.batchStatus(profile), default_depth: DEFAULT_DEPTH });
@@ -79,9 +81,22 @@ export function createService({ db, createEngine, exclusively, onChange, network
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
+      puzzleSelection: (profile, params, status) => puzzleSelection(archive, profile, params, status),
+      puzzlePage: (profile, entries) => puzzlePage(archive, profile, entries),
       checkPuzzle: (profile, answer) => checkGuess(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
 
+      practiceStart: (request) => practice.start(request),
+      practiceMove: (request) => practice.reply(request),
+      practiceHint: (request) => practice.hint(request),
+      practiceStop: () => practice.stop(),
+
       analysisStatus,
+      /** How many matching games are analyzed, and how many of the others can be. */
+      analysisCoverage: async (profile, params) => {
+        const [games, depths] = await Promise.all([archive.find(profile, params), archive.analyzedDepths(profile)]);
+        const missing = games.filter((game) => !depths.has(game.id));
+        return { games: games.length, analyzed: games.length - missing.length, waiting: missing.filter(canAnalyze).length, max: MAX_BATCH };
+      },
       /** Queue a game, unless it has an analysis of at least this depth. */
       analyze: async (profile, id, depth) => {
         depth = checkDepth(depth);
@@ -90,10 +105,10 @@ export function createService({ db, createEngine, exclusively, onChange, network
         return { ...status, job: analyses.add(profile, id, depth) };
       },
       batchStatus,
-      analyzeBatch: async (profile, params, maxGames, depth) => {
+      analyzeBatch: async (profile, params, maxGames, depth, onlyNew = false) => {
         maxGames = checkNumber(maxGames, 1, MAX_BATCH, "The number of games");
         depth = checkDepth(depth);
-        await analyses.addBatch(profile, await archive.find(profile, params), depth, maxGames);
+        await analyses.addBatch(profile, await archive.find(profile, params), depth, maxGames, onlyNew);
         return batchStatus(profile);
       },
       cancelAnalysis: (profile) => {

@@ -1,0 +1,162 @@
+// Optional browser regression test for the built site. See web/README.md.
+// Uses a fresh browser context, synthetic PGNs and a matching backup, no accounts.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+function fixtures() {
+  const files = [], analyses = [];
+  for (let i = 0; i < 64; i++) {
+    // 61 positions, two repeats and one ordinary game left for real Stockfish.
+    const j = i % 61;
+    const first = i === 63 ? "e4" : ["a3", "a4", "b3", "b4", "c3"][j % 5];
+    const reply = i === 63 ? "e5" : "abcdefgh"[Math.floor(j / 10)] + (j % 10 < 5 ? "6" : "5");
+    const url = `https://www.chess.com/game/live/${10000 + i}`;
+    const pgn = [
+      '[Event "Live Chess"]', '[Site "Chess.com"]', '[White "Tester"]', `[Black "Rival${i}"]`, '[Result "1-0"]',
+      '[UTCDate "2026.03.04"]', '[UTCTime "13:16:25"]', '[TimeControl "180"]', `[Link "${url}"]`, "",
+      `1. ${first} {[%clk 0:02:50]} ${reply} {[%clk 0:02:58]} 2. Nf3 {[%clk 0:02:45]} 1-0`,
+    ].join("\n");
+    files.push(pgn);
+    if (i < 63) analyses.push({
+      url, pgn_sha256: createHash("sha256").update(pgn).digest("hex"), engine: "fixture", depth: 10,
+      created_at: new Date().toISOString(), capped: 0,
+      scores: [[0, null, null, null], [0, null, null, null], [0, null, "d2d4", "d4"], [-600, null, null, null]],
+    });
+  }
+  const backup = { format: "chess-archive-user-data", version: 1, games: [], saved_filters: [], puzzle_attempts: [], analyses };
+  return {
+    games: { name: "games.pgn", mimeType: "text/plain", buffer: Buffer.from(files.join("\n\n")) },
+    backup: { name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) },
+  };
+}
+
+async function check(page) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  const get = (selector) => page.locator(selector);
+  const click = (selector) => get(selector).click();
+  const wait = (selector, hasText) => get(selector).filter({ hasText }).waitFor();
+  const create = async (name) => {
+    await page.fill("#new-form input", name);
+    await click("#new-form button");
+    await get("#main").waitFor();
+  };
+  const inputs = fixtures();
+  await create("Tester");
+  await click("#tab-puzzles");
+  await wait("#puzzles-text", "Sync or import");
+  await click("#show-import");
+  await page.setInputFiles("#pgn-form input[type=file]", inputs.games);
+  await click("#pgn-form button");
+  await wait("#coverage-text", "0 of 64");
+  await click("#show-backup");
+  await page.setInputFiles("#backup-form input[type=file]", inputs.backup);
+  await click("#backup-form button:not([type=button])");
+  await wait("#puzzle-range", "1–30 of 61");
+  await click("#show-backup");
+  await click("#puzzle-breakdown summary");
+  assert.deepEqual(await get("#puzzle-counts dd").allTextContents(), ["64", "63", "1", "0", "63", "2", "61", "61"]);
+
+  await click("#puzzle-list li:nth-child(30) button");
+  await click("#puzzle-show");
+  await wait("#puzzle-progress", "1 first try");
+  await wait("#puzzle-result", "best move");
+  await click("#puzzle-next");
+  await wait("#puzzle-range", "31–60 of 61");
+  await get("#puzzle-list li:first-child [aria-current]").waitFor();
+  const label = await get("#puzzle-about").innerText();
+  await click("#puzzle-analyse");
+  await wait("#batch-text", "Finished");
+  await wait("#coverage-text", "64 of 64");
+  assert.equal(await get("#puzzle-about").innerText(), label);
+  await wait("#puzzle-range", "31–60 of 61");
+
+  // A miss, retry, reveal and revisit still count as only one additional attempt.
+  await click("#board [data-square=g1]");
+  await click("#board [data-square=f3]");
+  await click("#puzzle-retry");
+  await click("#puzzle-show");
+  await wait("#puzzle-progress", "2 first tries");
+  await click("#puzzle-prev-page");
+  await wait("#puzzle-range", "1–30");
+  await click("#puzzle-list li:nth-child(30) button");
+  await click("#puzzle-show");
+  await wait("#puzzle-result", "best move");
+  assert.match(await get("#puzzle-progress").innerText(), /2 first tries/);
+  await click("#puzzle-next-page");
+  await wait("#puzzle-range", "31–60");
+  await click("#puzzle-next-page");
+  await wait("#puzzle-range", "61–61");
+  await click("#puzzle-list button");
+  assert(await get("#puzzle-next").isDisabled());
+  await click("#board [data-square=d2]");
+  await click("#board [data-square=d4]");
+  await wait("#puzzle-progress", "3 first tries");
+  await click("#puzzle-refresh");
+  await wait("#puzzle-range", "1–30 of 60");
+  await page.selectOption("#puzzle-status", "solved");
+  await wait("#puzzles-text", "1 puzzle");
+  await click("#puzzle-list button");
+  await wait("#puzzle-about", "Practice only");
+  await click("#puzzle-show");
+  await wait("#puzzle-result", "best move");
+  assert.match(await get("#puzzle-progress").innerText(), /3 first tries/);
+  await page.selectOption("#puzzle-status", "all");
+  await wait("#puzzle-range", "1–30 of 61");
+  await page.selectOption("#filters [name=color]", "black");
+  await wait("#puzzles-text", "No games match");
+  await click("#puzzle-action");
+  await wait("#puzzle-range", "1–30 of 61");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 360, height: 760 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click("#puzzle-next-page");
+  await wait("#puzzle-range", "31–60");
+  await click("#puzzle-list li:first-child button");
+  await click("#puzzle-game");
+  await get("#graph-plot").click({ position: { x: 28, y: 20 } });
+  assert.equal(await get("#scrub").inputValue(), "0");
+  await get("#filters [name=opening]").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await get("#scrub").inputValue(), "0");
+
+  // Practice should pause the batch and restore the same position on exit.
+  await click("#show-batch");
+  await page.fill("#batch-form [name=depth]", "20");
+  await click("#batch-form button");
+  await click("#practice-show");
+  await click("#practice-setup button");
+  await wait("#batch-text", "Paused");
+  await click("#practice-exit");
+  await get("#graph").waitFor();
+  await wait("#batch-text", "Analyzing");
+  await click("#batch-cancel");
+  assert.equal(await get("#scrub").inputValue(), "0");
+  await click("#show-new");
+  await create("Empty");
+  await wait("#puzzles-text", "Sync or import");
+  assert.equal(await get("#puzzle-list li").count(), 0);
+  assert.equal(await get("#puzzle-progress").innerText(), "");
+  await page.selectOption("#profile", "tester");
+  await get("#puzzle-list li").first().waitFor();
+  assert.match(await get("#puzzle-range").innerText(), /^1–30/);
+  assert.deepEqual(errors, []);
+}
+
+const server = await preview({ preview: { host: "127.0.0.1", port: 45178 } });
+let browser;
+try {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  const page = await browser.newPage({ viewport: { width: 1420, height: 900 } });
+  page.setDefaultTimeout(15000);
+  await page.goto(server.resolvedUrls.local[0]);
+  await check(page);
+  console.log("Puzzle browser checks passed.");
+} finally {
+  await browser?.close();
+  await server.close();
+}

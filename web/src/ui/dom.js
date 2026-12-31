@@ -22,6 +22,17 @@ export const guard = (fn) => async (event) => {
   try { await fn(event); } catch (error) { showError(error); }
 };
 
+export function formatClock(seconds) {
+  if (seconds === null || seconds === undefined) return "";
+  const days = Math.floor(seconds / 86400), hours = Math.floor(seconds / 3600);
+  if (days) return `${days}d ${hours % 24}h`;
+  const two = (n) => String(n).padStart(2, "0");
+  const minutes = Math.floor(seconds / 60) % 60;
+  const tenths = Math.floor(seconds * 10 + 1e-6) / 10 % 60;
+  const secs = seconds < 20 ? tenths.toFixed(1).padStart(4, "0") : two(Math.floor(seconds) % 60);
+  return hours ? `${hours}:${two(minutes)}:${secs}` : `${minutes}:${secs}`;
+}
+
 export const formatDate = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-CA") : "unknown");
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const SITES = { chesscom: "Chess.com", lichess: "Lichess" };

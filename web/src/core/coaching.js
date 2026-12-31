@@ -205,7 +205,7 @@ function focusPoints(phases, endgames) {
  * puzzles, then ones that went wrong too recently to be due. The answers are left
  * out, so that the page can't give them away.
  */
-export async function puzzles(archive, profile, params, status = "all", limit = 30) {
+export async function puzzleSelection(archive, profile, params, status = "all") {
   if (!LISTS.includes(status)) throw new Error(`The list should be one of ${LISTS.join(", ")}`);
   const [chosen, summaries, attempts] = await Promise.all(
     [archive.find(profile, params), archive.summaries(profile), history.loadAttempts(archive, profile)]);
@@ -230,23 +230,45 @@ export async function puzzles(archive, profile, params, status = "all", limit = 
       .sort(orderBy(({ state }) => [urgency(state), state.due_at ?? 0])),
   };
 
-  const shown = groups[status].slice(0, limit);
-  const pgns = await archive.pgns([...new Set(shown.map(({ game }) => game.id))]);
-  const replays = new Map([...pgns].map(([id, pgn]) => [id, replay(pgn)]));
+  let next_review = null;
+  for (const { state } of groups.solved) {
+    if (!state.due && (next_review === null || state.due_at < next_review)) next_review = state.due_at;
+  }
   return {
-    total: groups[status].length,
+    occurrences: mistakes.length, next_review,
     counts: Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, group.length])),
     progress: history.progress(attempts),
-    puzzles: shown.map(({ game, ply, state }) => {
-      const { fens, moves, chess960 } = replays.get(game.id);
-      return {
-        game_id: game.id, ply, color: game.color, white: game.white, black: game.black, end_time: game.end_time,
-        time_class: game.time_class, url: game.url ?? null, number: moves[ply - 1].number, played: moves[ply - 1].san, chess960, ...state,
-        // The move before, so that the board can show what the opponent just did.
-        fens: fens.slice(Math.max(0, ply - 2), ply), moves: moves.slice(Math.max(0, ply - 2), ply - 1),
-      };
-    }),
+    // Freeze the order without replaying every game or sending any solutions.
+    order: groups[status].map(({ game, ply, position, state }) => ({ game_id: game.id, ply, position, state })),
   };
+}
+
+/** Resolve only the requested slice. An import can change a game between pages. */
+export async function puzzlePage(archive, profile, entries) {
+  if (!entries.length) return [];
+  const games = new Map((await archive.games(profile)).map((game) => [game.id, game]));
+  const ids = [...new Set(entries.map((item) => item.game_id))];
+  const changed = "This puzzle list has changed. Refresh the list to continue.";
+  if (ids.some((id) => !games.has(id))) throw new Error(changed);
+  const pgns = await archive.pgns(ids);
+  const replays = new Map([...pgns].map(([id, pgn]) => [id, replay(pgn)]));
+  return entries.map(({ game_id, ply, position, state }) => {
+    const game = games.get(game_id);
+    const { fens, moves, chess960 } = replays.get(game_id);
+    if (!moves[ply - 1] || positionKey(fens[ply - 1]) !== position) throw new Error(changed);
+    return {
+      game_id, ply, color: game.color, white: game.white, black: game.black, end_time: game.end_time,
+      time_class: game.time_class, url: game.url ?? null, number: moves[ply - 1].number, played: moves[ply - 1].san, chess960, ...state,
+      // The move before, so that the board can show what the opponent just did.
+      fens: fens.slice(Math.max(0, ply - 2), ply), moves: moves.slice(Math.max(0, ply - 2), ply - 1),
+    };
+  });
+}
+
+/** Same single-list response as the Python app. */
+export async function puzzles(archive, profile, params, status = "all", limit = 30) {
+  const { order, counts, progress } = await puzzleSelection(archive, profile, params, status);
+  return { total: order.length, counts, progress, puzzles: await puzzlePage(archive, profile, order.slice(0, limit)) };
 }
 
 /**
@@ -256,12 +278,14 @@ export async function puzzles(archive, profile, params, status = "all", limit = 
  * Given the time the answer took, it is recorded in the puzzle's history. The page
  * does that for the first answer only: trying again right away is practice.
  */
-export async function checkGuess(archive, profile, { gameId, ply, guess, timeTaken = null }, createEngine, seconds) {
+export async function checkGuess(archive, profile, { gameId, ply, guess, timeTaken = null, expectedPosition }, createEngine, seconds) {
   if (timeTaken !== null && !(Number.isInteger(timeTaken) && timeTaken >= 0)) throw new Error("The time taken should be in milliseconds");
   const { pgn } = await archive.gameRecord(profile, gameId);
   const run = await archive.deepestRun(gameId);
   const before = run?.rows[ply - 1], played = run?.rows[ply];
-  if (!played || !before.best_move_uci) throw new Error("There is no such puzzle any more. Reload the list.");
+  if (!played || !before.best_move_uci || (expectedPosition && before.position !== expectedPosition)) {
+    throw new Error("There is no such puzzle any more. Refresh the list.");
+  }
   const { position, ...result } = await judge(readBoards(pgn), ply, guess, before, played, run.depth, createEngine, seconds);
   if (timeTaken !== null) {
     const outcome = result.correct ? "solved" : guess === null ? "revealed" : "failed";

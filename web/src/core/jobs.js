@@ -10,6 +10,7 @@ export const SECONDS_PER_POSITION = 10; // upper limit for hard positions
 export const DEFAULT_DEPTH = 14;
 // The rules Stockfish knows; odds games are standard chess from another start.
 const PLAYABLE = ["chess", "chess960", "oddschess"];
+export const canAnalyze = (game) => PLAYABLE.includes(game.rules) && game.move_count > 0;
 
 const describe = (error) => (error?.name === "QuotaExceededError"
   ? "The browser's storage for this site is full. Free some disk space, then try again."
@@ -85,6 +86,25 @@ export class AnalysisQueue {
     this.batches = new Map();
     this.engine = null;
     this.working = null; // promise of the running loop
+    this.paused = false;
+    this.wake = () => {}; // lets a paused loop look again
+  }
+
+  /** Let someone else have the processor. The position being searched is finished first. */
+  pause() {
+    this.paused = true;
+  }
+
+  resume() {
+    this.paused = false;
+    this.wake();
+  }
+
+  async whilePaused(task) {
+    const started = performance.now();
+    while (this.paused && !task.cancelled) await new Promise((resolve) => { this.wake = resolve; });
+    task.waited += performance.now() - started;
+    if (task.cancelled) throw new EngineClosed();
   }
 
   status(profile, id) {
@@ -95,7 +115,7 @@ export class AnalysisQueue {
     const batch = this.batches.get(profile);
     if (!batch) return null;
     const task = this.current?.batch === batch ? this.current : null;
-    return { ...batch, current: task && { game: task.label, done: task.job.done, total: task.job.total } };
+    return { ...batch, paused: this.paused, current: task && { game: task.label, done: task.job.done, total: task.job.total } };
   }
 
   /** Queue one game ahead of any batch. */
@@ -114,16 +134,16 @@ export class AnalysisQueue {
     return this.put(this.selected, { profile, id, batch: null, label: "" }, depth);
   }
 
-  /** Queue the newest of these games that have no analysis this deep yet. */
-  async addBatch(profile, games, depth, maxGames) {
+  /** Queue the newest of these games that have no analysis this deep yet, or with onlyNew none at all. */
+  async addBatch(profile, games, depth, maxGames, onlyNew = false) {
     if (this.batches.get(profile)?.state === "running") throw new Error("A batch is still running. Cancel it first.");
     const batch = { depth, total: 0, already_analyzed: 0, state: "running", done: 0, failed: 0, seconds: 0, error: null };
     this.batches.set(profile, batch); // before waiting for anything, so that a second click is refused
     const depths = await this.archive.analyzedDepths(profile);
     if (batch.state !== "running") return;
     for (const game of games) {
-      if (!PLAYABLE.includes(game.rules) || !game.move_count) continue;
-      if (depths.get(game.id) >= depth) { batch.already_analyzed++; continue; }
+      if (!canAnalyze(game)) continue;
+      if (onlyNew ? depths.has(game.id) : depths.get(game.id) >= depth) { batch.already_analyzed++; continue; }
       if (batch.total === maxGames || ["queued", "running"].includes(this.status(profile, game.id)?.state)) continue;
       batch.total++;
       this.put(this.batched, { profile, id: game.id, batch, label: `${game.white} – ${game.black}` }, depth);
@@ -132,6 +152,7 @@ export class AnalysisQueue {
   }
 
   put(list, task, depth) {
+    task.waited = 0; // milliseconds spent paused
     task.job = { state: "queued", done: 0, total: 0, error: null, depth };
     this.jobs.set(`${task.profile}/${task.id}`, task.job);
     list.push(task);
@@ -152,6 +173,7 @@ export class AnalysisQueue {
     if (this.current?.profile === profile) {
       this.current.cancelled = true;
       this.closeEngine(); // it can't hear "stop" while it is thinking
+      this.wake();
     }
   }
 
@@ -168,6 +190,7 @@ export class AnalysisQueue {
       const started = performance.now();
       let broken = false;
       try {
+        await this.whilePaused(task);
         if (!this.engine) {
           broken = true; // until it has started
           const engine = await Engine.open(this.createWorker);
@@ -186,7 +209,7 @@ export class AnalysisQueue {
           this.closeEngine(); // it may have crashed: start afresh
         }
       }
-      this.finish(task, (performance.now() - started) / 1000, broken);
+      this.finish(task, (performance.now() - started - task.waited) / 1000, broken);
     }
     this.closeEngine();
   }
@@ -222,6 +245,7 @@ export class AnalysisQueue {
     const scores = [];
     let capped = 0;
     for (let ply = 0; ply < game.boards.length; ply++) {
+      await this.whilePaused(task);
       const result = await scorePosition(engine, game, ply, depth, SECONDS_PER_POSITION);
       if (task.cancelled) throw new EngineClosed();
       scores.push(result.score);

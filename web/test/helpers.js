@@ -1,3 +1,6 @@
+import { spawn } from "node:child_process";
+import { execPath } from "node:process";
+import { createInterface } from "node:readline";
 import { normalizeMove } from "chessops/chess";
 import { parseFen } from "chessops/fen";
 import { makeUci, parseUci } from "chessops/util";
@@ -88,5 +91,18 @@ export function scriptedEngine(reply, onCommand = () => {}) {
       }
     },
   };
+  return worker;
+}
+
+/** The published engine file, run by Node as a process instead of by a browser as a worker. */
+export function realEngine() {
+  const process = spawn(execPath, ["node_modules/stockfish/bin/stockfish-19-lite-single.js"], { stdio: ["pipe", "pipe", "inherit"] });
+  const worker = {
+    postMessage: (line) => process.stdin.write(`${line}\n`),
+    terminate: () => process.kill(),
+  };
+  createInterface({ input: process.stdout }).on("line", (data) => worker.onmessage({ data }));
+  process.on("error", (error) => worker.onerror(error));
+  onTestFinished(() => { process.kill(); });
   return worker;
 }

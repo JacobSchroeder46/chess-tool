@@ -17,6 +17,7 @@
   <span class="spacer"></span>
   <button id="show-import" aria-expanded="false" aria-controls="import-panel" hidden>Lichess and PGN</button>
   <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
+  <button id="show-shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   <button id="show-new" aria-expanded="false" aria-controls="new-form">New Profile</button>
 </header>
 
@@ -208,7 +209,31 @@
         <span class="spacer"></span>
         <span id="puzzle-progress" role="status"></span>
       </div>
-      <p id="puzzles-text" class="hint"></p>
+      <div id="coverage">
+        <div class="bar">
+          <span id="coverage-text" role="status"></span>
+          <button id="puzzle-analyse" hidden></button>
+        </div>
+        <p class="hint" id="puzzle-batch-note" hidden>Puzzle counts update when the batch finishes. Refresh to see results so far.</p>
+        <details id="puzzle-breakdown">
+          <summary>Why this many puzzles?</summary>
+          <dl id="puzzle-counts"></dl>
+          <p>Only your blunders, missed wins and qualifying missed mates with an engine recommendation become puzzles. Repeated positions count once.</p>
+          <p>Due / Unsolved includes scheduled reviews, new puzzles and previous misses. A solved puzzle can also be due again.</p>
+          <p id="puzzle-review"></p>
+          <p>Accuracy and streaks cover first tries across this profile, regardless of filters. Revealing an answer counts as a miss. Retries are practice.</p>
+        </details>
+      </div>
+      <div class="bar" id="puzzle-summary">
+        <span id="puzzles-text" role="status"></span>
+        <button id="puzzle-action" hidden></button>
+        <button id="puzzle-refresh">Refresh list</button>
+      </div>
+      <div class="bar" id="puzzle-pager" hidden>
+        <button id="puzzle-prev-page" aria-label="Previous puzzle page">Previous</button>
+        <span id="puzzle-range" role="status"></span>
+        <button id="puzzle-next-page" aria-label="Next puzzle page">Next</button>
+      </div>
       <ol id="puzzle-list"></ol>
     </div>
   </section>
@@ -222,15 +247,40 @@
           <div class="player" id="top-player"><span class="name"></span><span class="clock"></span></div>
           <div id="board" class="board" role="img"></div>
           <div class="player" id="bottom-player"><span class="name"></span><span class="clock"></span></div>
+          <div id="graph" class="full-game" hidden>
+            <div class="bar">
+              <div class="choices" role="group" aria-label="Graph">
+                <button id="graph-eval">Eval</button><button id="graph-clocks">Clocks</button><button id="graph-both">Both</button>
+              </div>
+              <span class="legend hint"><span id="graph-legend-eval"><span class="key eval"></span>Evaluation</span>
+                <span id="graph-legend-clocks"><span class="key white"></span>White's clock <span class="key black"></span>Black's clock</span></span>
+            </div>
+            <div id="graph-plot">
+              <div id="graph-tip" hidden>
+                <strong id="graph-tip-move"></strong>
+                <div><span class="key eval"></span><b id="graph-tip-eval"></b> eval</div>
+                <div><span class="key white"></span><b id="graph-tip-white"></b> White</div>
+                <div><span class="key black"></span><b id="graph-tip-black"></b> Black</div>
+              </div>
+            </div>
+            <p id="graph-note" class="hint" hidden></p>
+          </div>
           <input id="scrub" class="full-game" type="range" min="0" value="0" aria-label="Position in game">
           <div class="controls">
             <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮</button>
             <button id="prev" class="full-game" aria-label="Previous move" title="Previous (←)">◀</button>
-            <button id="play" class="full-game">Play</button>
+            <button id="play" class="full-game" title="Play or pause (Space)">Play</button>
             <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
             <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
             <button id="flip" title="Flip board (F)">Flip</button>
+            <button id="practice-show" class="full-game" aria-expanded="false" aria-controls="practice-setup">Play From Here</button>
           </div>
+          <form id="practice-setup" class="box full-game" hidden>
+            <label>Your side <select name="side"><option value="white">White</option><option value="black">Black</option></select></label>
+            <label>Stockfish's strength <select name="level"></select></label>
+            <button class="primary">Start</button>
+            <p class="hint">Strengths are Stockfish's own Elo estimate, not a Chess.com or Lichess rating.</p>
+          </form>
           <form id="playback" class="playback full-game" aria-label="Playback settings">
             <label>Mode <select name="mode"><option value="step">Step</option><option value="clock">Real Clock</option></select></label>
             <label>Speed <select name="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option></select></label>
@@ -251,6 +301,19 @@
               <button id="puzzle-game">Open full game</button>
             </div>
           </div>
+          <div id="practice">
+            <h2>Practice</h2>
+            <p id="practice-about" class="hint"></p>
+            <p id="practice-state" role="status"></p>
+            <div class="bar">
+              <button id="practice-retry" class="primary" hidden>Try again</button>
+              <button id="practice-undo">Undo move</button>
+              <button id="practice-hint">Hint</button>
+              <button id="practice-exit">Exit to game</button>
+            </div>
+            <p id="practice-moves"></p>
+            <p id="practice-note" class="hint" hidden>Your queued Stockfish analysis is paused and goes on when you exit.</p>
+          </div>
           <p id="meta" class="full-game"></p>
           <p id="notice" class="hint full-game" hidden></p>
           <div id="line" class="line full-game" hidden><span id="line-text"></span> <button id="end-line">Back to game</button></div>
@@ -259,7 +322,7 @@
           <p id="position-eval" class="hint full-game"></p>
           <p id="position-info" class="hint full-game"></p>
           <div class="bar full-game"><button id="find-position">Find games with this position</button> <button id="explore-position">Explore in Openings</button></div>
-          <div class="bar full-game"><label class="inline">Depth <input id="analyse-depth" type="number" min="6" max="30"></label> <button id="analyse">Queue Stockfish (Selected Game)</button> <span id="analysis-state" class="hint" role="status"></span></div>
+          <div class="bar full-game"><label class="inline">Depth <input id="analyse-depth" type="number" min="6" max="30"></label> <button id="analyse" title="Queue this game (A)">Queue Stockfish (Selected Game)</button> <span id="analysis-state" class="hint" role="status"></span></div>
         </div>
       </div>
       <form id="annotations" class="full-game">
@@ -270,6 +333,19 @@
     </div>
   </section>
 </main>
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <form method="dialog" class="bar"><h2 id="shortcuts-title">Keyboard shortcuts</h2><span class="spacer"></span><button>Close</button></form>
+  <dl>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd>
+    <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First / last position</dd>
+    <dt><kbd>Space</kbd></dt><dd>Play or pause</dd>
+    <dt><kbd>F</kbd></dt><dd>Flip the board</dd>
+    <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous game in the list</dd>
+    <dt><kbd>A</kbd></dt><dd>Queue Stockfish on this game</dd>
+    <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
+  </dl>
+  <p class="hint">In Openings, <kbd>←</kbd> goes back a move and <kbd>Home</kbd> to the start. In puzzles and practice only <kbd>F</kbd> and <kbd>?</kbd> work. All are off while you type.</p>
+</dialog>
 <footer class="hint">
   <span id="source" hidden><a id="source-link" rel="noopener noreferrer">Source code</a>.</span>
   Free software under the <a href="./engine/Copying.txt">GPL</a>. Uses

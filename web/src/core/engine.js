@@ -99,6 +99,13 @@ export class Engine {
     if (!info) throw new Error("Stockfish gave no evaluation");
     return info;
   }
+
+  /** The move it would play: {best, info}. With a limited strength that isn't the first of info.pv. */
+  async play(position, seconds) {
+    this.send(position);
+    const lines = await this.ask(`go movetime ${seconds * 1000}`, "bestmove");
+    return { best: lines.at(-1).split(" ")[1], info: lines.map(parseInfo).findLast(Boolean) ?? null };
+  }
 }
 
 /** No moves, not enough material, 75 moves without progress or five repetitions. */

@@ -2,12 +2,15 @@
 // Python version; core() takes the place of its requests to the server.
 
 import { SOURCE_REPO_URL } from "../config.js";
-import { drawBoard } from "./board.js";
+import { drawBoard, enableDragging } from "./board.js";
 import { core, started } from "./core.js";
-import { $, SITES, capital, el, formatDate, guard, showError } from "./dom.js";
+import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from "./dom.js";
+import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { renderInsights } from "./insights.js";
 import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings } from "./openings.js";
-import { guessMove, loadPuzzles, setUpPuzzles } from "./puzzles.js";
+import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
+import { guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
+import { neighbor, shortcutFor } from "./shortcuts.js";
 import { renderTrends } from "./trends.js";
 
 const PAGE_SIZE = 50;
@@ -22,6 +25,8 @@ let flipped = false;
 let line = null;           // moves tried on the board: [{san, fen, from, to}]
 let legal = [];            // legal moves in the position shown
 let picked = null;         // square picked up
+let arrow = null;          // a move to point out: {from, to}
+let beforePractice = null; // what was on the board: {line, flipped}
 let playTimer = null;      // the timer for the next move; null when paused
 let shownAt = 0;           // when the current position came up during playback
 let facets = {};           // counts and filter values
@@ -38,17 +43,6 @@ function saveFile(blob, name) {
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const profileName = () => profiles.find((p) => p.key === profile).username;
-
-function formatClock(seconds) {
-  if (seconds === null || seconds === undefined) return "";
-  const days = Math.floor(seconds / 86400), hours = Math.floor(seconds / 3600);
-  if (days) return `${days}d ${hours % 24}h`;
-  const two = (n) => String(n).padStart(2, "0");
-  const minutes = Math.floor(seconds / 60) % 60;
-  const tenths = Math.floor(seconds * 10 + 1e-6) / 10 % 60;
-  const secs = seconds < 20 ? tenths.toFixed(1).padStart(4, "0") : two(Math.floor(seconds) % 60);
-  return hours ? `${hours}:${two(minutes)}:${secs}` : `${minutes}:${secs}`;
-}
 
 function formatTimeControl(value) {
   const daily = /^1\/(\d+)$/.exec(value);
@@ -93,6 +87,7 @@ async function openProfile(key) {
   setFilters({});
   showSaved([]);
   resetOpenings();
+  resetPuzzles();
   renderSync(null);
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
   pollSync(key);
@@ -309,6 +304,7 @@ function gameRow(g) {
 // --- Selected game ---------------------------------------------------------
 
 function closeGame() {
+  endPractice();
   game = null;
   annotationsDirty = false;
   gameRequest++;  // drop answers still on their way
@@ -321,10 +317,17 @@ function closeGame() {
 const leaveGame = () => !annotationsDirty || confirm("Discard the unsaved notes on this game?");
 
 let gameRequest = 0;
+let opening = null; // id of the game on its way, so that pressing j twice goes two games on
 async function openGame(id, startPly = 0) {
   if (game?.id !== id && !leaveGame()) return;
   const mine = ++gameRequest;
-  const data = await core("game", profile, id);
+  opening = id;
+  let data;
+  try {
+    data = await core("game", profile, id);
+  } finally {
+    if (mine === gameRequest) opening = null;
+  }
   if (mine !== gameRequest) return;
   showOnBoard(data);
 
@@ -351,12 +354,15 @@ async function openGame(id, startPly = 0) {
   $("scrub").max = game.moves.length;
   setUpPlayback();
   renderMoves();
+  drawGraph();
   show(startPly);
   pollAnalysis(id);
 }
 
 function showOnBoard(data) {
   stopPlaying();
+  endPractice();
+  showSetup(false);
   game = data;
   flipped = game.color === "black";
   line = null;
@@ -365,6 +371,7 @@ function showOnBoard(data) {
   $("no-game").hidden = true;
   $("game").hidden = false;
   $("game").classList.toggle("puzzle", Boolean(game.puzzle));
+  $("game").classList.remove("practice");
 }
 
 const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
@@ -399,7 +406,7 @@ function renderMoves() {
     if (mark) button.append(el("small", { className: "mark", textContent: mark }));
     button.title = [describeGrade(index + 1), move.spent !== null ? `Took ${formatClock(move.spent)}` : ""].filter(Boolean).join(". ");
     button.dataset.ply = index + 1;
-    button.addEventListener("click", () => { stopPlaying(); show(index + 1); });
+    button.addEventListener("click", () => jump(index + 1));
     row.append(button);
   });
   $("moves").replaceChildren(...rows);
@@ -428,7 +435,7 @@ function markCurrentMove() {
 }
 
 function renderPosition() {
-  picked = null;
+  picked = arrow = null;
   legal = [];
   $("promotion").hidden = true;
   $("board").hidden = !game.fens.length;
@@ -443,16 +450,25 @@ function renderPosition() {
   $("next").disabled = $("last").disabled = ply === game.moves.length || Boolean(line);
   $("play").disabled = !game.moves.length;
   markCurrentMove();
+  if (!game.puzzle) moveCursor();
   $("line").hidden = !line;
   if (line) $("line-text").textContent = `Trying: ${line.map((m) => m.san).join(" ")}`;
   loadLegal();
 }
 
 function renderBoard() {
-  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal });
+  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal, arrow });
 }
 
 function renderPlayers() {
+  if (practice()) {
+    for (const [id, color] of [["top-player", flipped ? "white" : "black"], ["bottom-player", flipped ? "black" : "white"]]) {
+      const { side, level } = practice();
+      $(id).querySelector(".name").textContent = color === side ? "You" : `Stockfish (${level === "max" ? "Max" : level})`;
+      $(id).querySelector(".clock").textContent = "";
+    }
+    return;
+  }
   for (const [id, color] of [["top-player", flipped ? "white" : "black"], ["bottom-player", flipped ? "black" : "white"]]) {
     const rating = game[`${color}_rating`];
     $(id).querySelector(".name").textContent = `${game[color]}${rating ? ` (${rating})` : ""}`;
@@ -470,8 +486,10 @@ let legalRequest = 0;
 async function loadLegal() {
   const mine = ++legalRequest;
   if (game.puzzle && line && !game.over) return;  // one answer at a time
+  if (practice() && !practice().ownTurn) return;
   if (!game.variant || playTimer) return;
-  await new Promise((resolve) => setTimeout(resolve, 120));  // skip positions scrubbed past
+  // A puzzle has no scrubber. Accept the first move as soon as the board opens.
+  if (!game.puzzle) await new Promise((resolve) => setTimeout(resolve, 120));
   if (mine !== legalRequest) return;
   const moves = await core("legalMoves", shownFen(), game.variant, game.chess960).catch(() => []);
   if (mine === legalRequest) legal = moves;
@@ -496,6 +514,7 @@ function clickSquare(name) {
 
 function tryMove(move) {
   stopPlaying();
+  if (practice()) return guard(() => playMove(move))();
   if (game.puzzle && !game.over) return guard(() => guessMove(move))();
   // Playing the move from the game itself simply steps forward.
   if (!line && game.fens[ply + 1] === move.fen) return show(ply + 1);
@@ -510,6 +529,12 @@ function step(by) {
   } else if (!line) {
     show(ply + by);
   }
+}
+
+/** Go to a ply by hand. */
+function jump(to) {
+  stopPlaying();
+  show(to);
 }
 
 // --- Playback --------------------------------------------------------------
@@ -621,6 +646,7 @@ function renderPositionInfo() {
   const data = game.index;
   info.title = "";
   $("find-position").disabled = $("explore-position").disabled = !data || Boolean(data.skipped);
+  $("practice-show").disabled = game.variant !== "chess" || !game.fens.length;
   if (!data) info.textContent = "Positions in this game aren't indexed yet. Sync, then select it again.";
   else if (data.skipped) info.textContent = "Positions of this variant aren't indexed.";
   else {
@@ -639,7 +665,7 @@ function renderPositionInfo() {
 // --- Stockfish -------------------------------------------------------------
 
 function renderEval() {
-  const evaluation = line ? null : game.analysis?.evals[ply];
+  const evaluation = line || practice() ? null : game.analysis?.evals[ply];
   $("eval-bar").hidden = !evaluation;
   $("eval-bar").classList.toggle("flipped", flipped);
   $("position-eval").textContent = "";
@@ -659,7 +685,7 @@ function renderAnalysis({ job, analysis }) {
   // A saved analysis only stands in the way of one that isn't deeper.
   $("analyse").disabled = Boolean(busy || !playable || analysis?.depth >= depth);
   let text = "";
-  if (busy) text = job.state === "queued" ? "Waiting in the queue…" : `Analyzing ${job.done}/${job.total || "…"}`;
+  if (busy) text = job.paused ? "Waiting until you finish practicing…" : job.state === "queued" ? "Waiting in the queue…" : `Analyzing ${job.done}/${job.total || "…"}`;
   else if (job?.state === "failed") text = `Analysis failed. ${job.error}`;
   else if (analysis) {
     text = `${analysis.engine}, depth ${analysis.depth} (saved)`;
@@ -671,6 +697,7 @@ function renderAnalysis({ job, analysis }) {
   if (analysis && analysis.depth !== game.analysis?.depth) {
     game.analysis = analysis;
     renderMoves();
+    drawGraph();
     markCurrentMove();
     renderEval();
   }
@@ -684,7 +711,10 @@ async function pollAnalysis(id) {
     const status = await core("analysisStatus", profile, id).catch(showError);
     if (!status || mine !== analysisPoll || game?.id !== id) return;
     renderAnalysis(status);
-    if (!status.job || !["queued", "running"].includes(status.job.state)) return;
+    if (!status.job || !["queued", "running"].includes(status.job.state)) {
+      if (view === "puzzles" && status.job?.state === "done" && !batchRunning) await loadPuzzles().catch(showError);
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }
@@ -768,6 +798,39 @@ setUpPuzzles({
   tryOut(move) { line = [move]; renderPosition(); },
   tried: () => line?.[0],
   endPuzzle() { game.over = true; loadLegal(); },
+  batchRunning: () => batchRunning,
+  /** Analyze the filtered games that have no analysis at all. The panel above the tabs follows it. */
+  async analyseRest() {
+    const { value, defaultValue } = $("batch-form").elements.depth;
+    renderBatch(await core("analyzeBatch", profile, filterParams(), 500, value || defaultValue, true));
+    pollBatch(profile).catch(showError);
+  },
+});
+
+setUpGraph({ game: () => (game?.puzzle ? null : game), ply: () => ply, jump, moveName });
+
+setUpPractice({
+  position: () => ({ fen: shownFen(), chess960: Boolean(game.chess960), side: game.color ?? (shownFen().split(" ")[1] === "w" ? "white" : "black") }),
+  enter({ side }) {
+    stopPlaying();
+    beforePractice = { line, flipped };
+    flipped = side === "black";
+    $("game").classList.add("practice");
+    $("board").scrollIntoView({ block: "nearest" }); // on a phone the form is below it
+  },
+  /** Practice moves follow whatever was being tried on the board. */
+  draw(moves, hint = null) {
+    if (hint) { arrow = hint; renderBoard(); return; }
+    line = [...(beforePractice.line ?? []), ...moves];
+    if (!line.length) line = null;
+    renderPosition();
+  },
+  leave() {
+    ({ line, flipped } = beforePractice);
+    $("game").classList.remove("practice");
+    renderPosition();
+    drawGraph(); // the window may have a new size
+  },
 });
 
 setUpOpenings({
@@ -784,11 +847,12 @@ setUpOpenings({
 let batchPoll = 0;
 async function pollBatch(key) {
   const mine = ++batchPoll;
-  let wasRunning = false;
+  let wasRunning = false, known = 0;
   while (mine === batchPoll && key === profile) {
     const status = await core("batchStatus", key).catch((error) => { showError(error); });
     if (!status || mine !== batchPoll) return;
     renderBatch(status);
+    const analyzed = status.batch?.done ?? 0;
     if (status.batch?.state !== "running") {
       if (wasRunning) {
         if (game?.id) pollAnalysis(game.id);  // it may have been one of them
@@ -796,16 +860,21 @@ async function pollBatch(key) {
       }
       return;
     }
+    if (view === "puzzles" && wasRunning && analyzed !== known) await loadCoverage().catch(showError);
+    known = analyzed;
     wasRunning = true;
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }
 
+let batchRunning = false;
 function renderBatch({ batch, default_depth: depth }) {
   for (const input of [$("batch-form").elements.depth, $("analyse-depth")]) {
     if (!input.value) input.value = depth;
   }
-  const running = batch?.state === "running";
+  const running = batchRunning = batch?.state === "running";
+  $("puzzle-analyse").disabled = running;
+  $("puzzle-batch-note").hidden = !running;
   $("show-batch").disabled = running;
   $("batch").hidden = !batch;
   if (!batch) return;
@@ -817,7 +886,9 @@ function renderBatch({ batch, default_depth: depth }) {
   $("batch-progress").value = finished + (current?.total ? current.done / current.total : 0);
   const games = (n) => `${n} ${n === 1 ? "game" : "games"}`;
   let text;
-  if (running) {
+  if (running && batch.paused) {
+    text = `Paused while you practice, after ${finished} of ${batch.total} games. It goes on when you exit.`;
+  } else if (running) {
     text = `Analyzing game ${Math.min(finished + 1, batch.total)} of ${batch.total} at depth ${batch.depth}`;
     if (current?.total) text += `: ${current.game}, position ${current.done} of ${current.total}`;
     if (batch.done) {
@@ -977,16 +1048,26 @@ $("delete-filter").addEventListener("click", guard(async () => {
 $("newer").addEventListener("click", guard(async () => { offset = Math.max(0, offset - PAGE_SIZE); await loadGames(); }));
 $("older").addEventListener("click", guard(async () => { offset += PAGE_SIZE; await loadGames(); }));
 
+enableDragging($("board"), {
+  // With a finger only in practice, where the board doesn't scroll the page: see style.css.
+  canDrag: (square, event) => (event.pointerType === "mouse" || practice()) && legal.some((move) => move.from === square),
+  pickUp(square) { picked = square; $("promotion").hidden = true; renderBoard(); },
+  drop(square) {
+    if (square && legal.some((move) => move.from === picked && move.to === square)) return clickSquare(square);
+    picked = null;
+    renderBoard();
+  },
+});
 $("board").addEventListener("click", (event) => {
   const square = event.target.closest(".square");
   if (square) clickSquare(square.dataset.square);
 });
-$("first").addEventListener("click", () => { stopPlaying(); show(0); });
+$("first").addEventListener("click", () => jump(0));
 $("prev").addEventListener("click", () => { stopPlaying(); step(-1); });
 $("next").addEventListener("click", () => { stopPlaying(); step(1); });
-$("last").addEventListener("click", () => { stopPlaying(); show(game.moves.length); });
+$("last").addEventListener("click", () => jump(game.moves.length));
 $("play").addEventListener("click", togglePlay);
-$("scrub").addEventListener("input", () => { stopPlaying(); show(Number($("scrub").value)); });
+$("scrub").addEventListener("input", () => jump(Number($("scrub").value)));
 $("end-line").addEventListener("click", () => show(ply));
 $("playback").addEventListener("change", changePlayback);
 $("playback").addEventListener("submit", (event) => event.preventDefault());
@@ -1010,18 +1091,53 @@ $("explore-position").addEventListener("click", guard(async () => {
 }));
 $("flip").addEventListener("click", () => { flipped = !flipped; renderBoard(); renderPlayers(); renderEval(); });
 
-document.addEventListener("keydown", (event) => {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target.closest("input, select, textarea")) return;
-  if (view === "openings") { // the game isn't in sight
-    if (openingsKey(event.key)) event.preventDefault();
-    return;
+// --- Keyboard shortcuts ----------------------------------------------------
+
+/** Open the next (1) or previous (-1) game of the filtered list, turning its page if needed. */
+async function openNeighbor(by) {
+  const ids = () => [...$("games").rows].flatMap((row) => row.dataset.id ?? []).map(Number);
+  let next = neighbor(ids(), opening ?? game?.id, by, { newer: offset > 0, older: !$("older").disabled });
+  if (next?.page) {
+    offset = Math.max(0, offset + by * PAGE_SIZE);
+    await loadGames();
+    next = { index: by > 0 ? 0 : ids().length - 1 };
   }
-  if (!game) return;
-  const button = { ArrowLeft: "prev", ArrowRight: "next", Home: "first", End: "last", f: "flip", F: "flip" }[event.key];
-  if (!button || (game.puzzle && button !== "flip")) return;  // stepping would leave the puzzle's position
+  const row = next && $("games").rows[next.index];
+  if (!row) return;
+  row.click();
+  // Where the board is above the list, scrolling to the row would hide the board.
+  if (view === "games" && matchMedia("(min-width: 1101px)").matches) row.scrollIntoView({ block: "nearest" });
+}
+
+let turning = false; // one page at a time
+const goToNeighbor = guard(async (by) => {
+  if (turning) return;
+  turning = true;
+  try { await openNeighbor(by); } finally { turning = false; }
+});
+
+function toggleHelp() {
+  if ($("shortcuts").open) $("shortcuts").close(); else $("shortcuts").showModal();
+}
+$("show-shortcuts").addEventListener("click", toggleHelp);
+$("shortcuts").addEventListener("click", (event) => { if (event.target === $("shortcuts")) toggleHelp(); }); // beside the window
+
+// A button keeps the focus after a click. Space should then still play, not press it again.
+let clicked = null;
+document.addEventListener("pointerdown", (event) => { clicked = event.target.closest?.("button, a, summary") ?? null; });
+
+document.addEventListener("keydown", (event) => {
+  const action = shortcutFor(event, {
+    view, game: Boolean(game), puzzle: Boolean(game?.puzzle), practice: Boolean(practice()), help: $("shortcuts").open,
+    clicked: clicked !== null && clicked === document.activeElement,
+  });
+  if (!action || $("main").hidden) return;
   event.preventDefault();
-  $(button).click();
+  if (action === "help") return toggleHelp();
+  if (action.startsWith("tree-")) return openingsKey(event.key);
+  if (action === "next-game" || action === "previous-game") return goToNeighbor(action === "next-game" ? 1 : -1);
+  if (action === "play") document.activeElement.blur(); // or letting go of Space presses the button in Firefox
+  $(action).click();
 });
 
 $("annotations").addEventListener("input", () => { annotationsDirty = true; $("saved").textContent = "Not saved yet"; });

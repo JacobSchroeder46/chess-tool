@@ -1,11 +1,8 @@
-import { spawn } from "node:child_process";
-import { execPath } from "node:process";
-import { createInterface } from "node:readline";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Engine, isOver, parseInfo, scorePosition } from "../src/core/engine.js";
 import { legalMoves } from "../src/core/legal.js";
 import { readBoards } from "../src/core/pgn.js";
-import { chesscomRecord, legalReply, ndjson, setUp } from "./helpers.js";
+import { chesscomRecord, legalReply, ndjson, realEngine, setUp } from "./helpers.js";
 
 const HEAD = '[White "a"]\n[Black "b"]\n';
 const MATE = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#"; // 3... Nf6 allows mate
@@ -144,19 +141,6 @@ describe("the queue", () => {
 });
 
 describe("Stockfish 19", () => {
-  /** The published engine file, run by Node as a process instead of by a browser as a worker. */
-  function realEngine() {
-    const process = spawn(execPath, ["node_modules/stockfish/bin/stockfish-19-lite-single.js"], { stdio: ["pipe", "pipe", "inherit"] });
-    const worker = {
-      postMessage: (line) => process.stdin.write(`${line}\n`),
-      terminate: () => process.kill(),
-    };
-    createInterface({ input: process.stdout }).on("line", (data) => worker.onmessage({ data }));
-    process.on("error", (error) => worker.onerror(error));
-    onTestFinished(() => { process.kill(); });
-    return worker;
-  }
-
   test("grades a real game", { timeout: 15_000 }, async () => {
     const { core, ids, finished, batch } = await setUpQueue(games(1, MATE), realEngine);
     await core("analyzeBatch", "tester", {}, 1, 10);
