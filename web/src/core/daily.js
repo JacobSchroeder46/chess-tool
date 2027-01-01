@@ -15,7 +15,7 @@ const primary = (names) => themes.find((name) => names.includes(name));
 const day = 86400000;
 const byDue = (a, b) => (a.due || Infinity) - (b.due || Infinity);
 
-async function puzzleData(archive, profile) {
+export async function puzzleData(archive, profile) {
   const [summaries, attempts, { labels, seen }] = await Promise.all([
     archive.summaries(profile), loadAttempts(archive, profile), trainingData(archive, profile),
   ]);
@@ -128,7 +128,7 @@ export async function dailyPlan(archive, profile, goal = 10) {
 
 // Analyze all eligible decisions, including successes. Restricting the
 // denominator to generated mistake puzzles would guarantee a biased result.
-function opportunities(game, rows) {
+export function opportunities(game, rows) {
   const decisions = [];
   for (let ply = 1; ply < rows.length; ply++) {
     const row = rows[ply], before = rows[ply - 1];

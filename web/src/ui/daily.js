@@ -4,15 +4,17 @@ import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
 import { core } from "./core.js";
 import { noteDailyAttempt } from "./puzzles.js";
 import { openLesson } from "./lesson.js";
+import { setupWeekly } from "./weekly.js";
 
 const names = { test: "Delayed test", review: "Saved review", retry: "Puzzle review", opening: "Opening recall", puzzle: "New puzzle" };
 const ratio = (n, total) => total ? n + "/" + total : "—";
 const setting = (profile) => "daily-goal:" + profile;
 
-export function setupDaily({ profile, study, openGame, stopPlaying }) {
+export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) {
   const dialog = $("daily-dialog"), goal = $("daily-goal"), start = $("daily-start");
   const input = $("daily-form").querySelector("input"), feedback = $("daily-feedback");
   let plan, drill, owner, timer, refreshId = 0, openingId = 0, reportId = 0;
+  const weekly = setupWeekly({ profile, openGame, saveFile, replay: (tasks) => begin({ tasks, index: 0, hits: 0 }) });
 
   async function report() {
     const mine = ++reportId, key = profile(), area = $("daily-report");
@@ -52,6 +54,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
     if (!key) return;
     if (owner !== key) {
       owner = key;
+      weekly.reset();
       $("daily-details").open = false;
       $("daily-report").replaceChildren();
       $("daily-count").textContent = $("daily-mix").textContent = "";
@@ -82,16 +85,17 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
     start.disabled = false;
     start.textContent = data.done ? "Continue" : "Start";
     if ($("daily-details").open && !dialog.open) report().catch(showError);
+    if (!dialog.open) weekly.refresh();
   }
 
   function draw(d) {
     drawBoard($("daily-board"), { fen: d.fen, flipped: d.color === "black", picked: d.picked, move: d.move, moves: d.legal });
   }
-  async function begin() {
+  async function begin(round = null) {
     const key = profile(), mine = ++openingId;
     start.disabled = $("daily-next").disabled = true;
     try {
-      const task = await core("beginDaily", key, Number(goal.value));
+      const task = await core("beginDaily", key, Number(goal.value), round?.tasks[round.index]);
       if (mine !== openingId || key !== profile() || $("review").hidden) return;
       if (!task || task.study) {
         if (dialog.open) dialog.close();
@@ -101,8 +105,9 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
       }
       stopPlaying();
       const color = task.fen.split(" ")[1] === "w" ? "white" : "black";
-      drill = { ...task, color, profile: key, legal: legalMoves(task.fen, "chess", task.chess960), at: performance.now() };
-      $("daily-heading").textContent = names[task.type];
+      drill = { ...task, round, color, profile: key, legal: legalMoves(task.fen, "chess", task.chess960), at: performance.now() };
+      $("daily-heading").textContent = round ? `Replay · ${round.index + 1} of ${round.tasks.length}` : names[task.type];
+      if (round) $("daily-tally").textContent = "Practice only · Your scores and review schedule stay unchanged.";
       $("daily-prompt").textContent = capital(color) + " to move · " +
         (task.type === "opening" ? "Play a prepared move." : "Find the best move.");
       $("daily-actions").hidden = true;
@@ -135,7 +140,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
       return;
     }
     if (d.profile !== profile()) return;
-    if (result.lesson) noteDailyAttempt(d.profile, result.lesson.position, result.state.due_at);
+    if (result.state) noteDailyAttempt(d.profile, result.lesson.position, result.state.due_at);
     if (drill !== d) { await refresh(); return; }
     const chosen = move?.san;
     const text = [!chosen ? "Answer revealed" : (result.correct ? "Correct · " : "You tried ") + chosen];
@@ -159,6 +164,15 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
     $("daily-compare").hidden = !result.lesson;
     $("daily-compare").onclick = () => openLesson(d.profile, d.color, result.lesson);
     $("daily-actions").hidden = false;
+    if (d.round) {
+      const r = d.round;
+      r.hits += Number(result.correct);
+      r.index++;
+      $("daily-tally").textContent = `${r.hits} of ${r.index} correct in this replay · Unscored`;
+      $("daily-next").textContent = r.index < r.tasks.length ? "Next" : "Finish";
+      $("daily-next").disabled = false;
+      return;
+    }
     $("daily-next").disabled = true;
     await refresh();
     if (drill !== d) return;
@@ -196,8 +210,11 @@ export function setupDaily({ profile, study, openGame, stopPlaying }) {
     refresh().catch(showError);
   };
   $("daily-details").ontoggle = () => { if ($("daily-details").open) report().catch(showError); };
-  $("daily-next").onclick = guard(() => plan.next ? begin() : dialog.close());
-  start.onclick = guard(begin);
+  $("daily-next").onclick = guard(() => {
+    const r = drill?.round;
+    return (r ? r.index < r.tasks.length : plan.next) ? begin(r) : dialog.close();
+  });
+  start.onclick = guard(() => begin());
   goal.onchange = guard(() => { localStorage.setItem(setting(profile()), goal.value); return refresh(); });
   $("blind").addEventListener("close", () => { if (!$("review").hidden) refresh().catch(showError); });
   window.addEventListener("focus", () => { if (!$("review").hidden && !dialog.open) refresh().catch(showError); });

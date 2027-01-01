@@ -803,7 +803,7 @@ function showView(name) {
   if (name === "review") study.position();
 }
 
-const daily = setupDaily({ profile: () => profile, study, stopPlaying, openGame: async (id, ply) => {
+const daily = setupDaily({ profile: () => profile, study, stopPlaying, saveFile, openGame: async (id, ply) => {
   showView("games");
   await openGame(id, ply);
   $("board").scrollIntoView({ block: "start" });

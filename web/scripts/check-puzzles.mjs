@@ -2,6 +2,7 @@
 // Uses a fresh browser context, synthetic PGNs and a matching backup, no accounts.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 
@@ -34,11 +35,12 @@ function fixtures() {
 
 function dailyFixtures() {
   const analyses = [];
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replaceAll("-", ".");
   const files = ["Nc6", "a6", "b6"].map((move, i) => {
     const url = "https://www.chess.com/game/live/" + (9870 + i);
     const pgn = [
       '[Event "Live Chess"]', '[Site "Chess.com"]', '[White "Tactics"]', '[Black "Rival"]', '[Result "1-0"]',
-      '[UTCDate "2026.03.04"]', '[UTCTime "13:16:25"]', '[TimeControl "180"]', `[Link "${url}"]`, "",
+      `[UTCDate "${yesterday}"]`, '[UTCTime "13:16:25"]', '[TimeControl "180"]', `[Link "${url}"]`, "",
       `1. e4 e5 2. Bc4 ${move} 3. Qh5 Nf6 4. ${i === 2 ? "Qxf7#" : "Nc3"} 1-0`,
     ].join("\n");
     const scores = Array.from({ length: 8 }, () => [0, null, null, null]);
@@ -49,7 +51,7 @@ function dailyFixtures() {
   });
   const position = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq -";
   const backup = { format: "chess-archive-user-data", version: 1, games: [], saved_filters: [], analyses,
-    puzzle_attempts: [{ position, attempted_at: Date.UTC(2026, 0, 1) / 1000, result: "failed", time_taken_ms: 2000 }] };
+    puzzle_attempts: [{ position, attempted_at: Date.now() / 1000 - 9 * 86400, result: "failed", time_taken_ms: 2000 }] };
   return {
     games: { name: "mate.pgn", mimeType: "text/plain", buffer: Buffer.from(files.join("\n\n")) },
     backup: { name: "mate.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) },
@@ -259,10 +261,22 @@ async function check(page) {
   await wait("#daily-count", "5 of 5 positions");
   await click("#daily-details summary");
   await wait("#daily-report", "tactical theme");
+  await click("#weekly > summary");
+  await wait("#weekly-body", "Other puzzles");
+  await wait("#weekly-body", "3 misses");
+  await click("#weekly-body .primary");
+  for (let i = 1; i <= 3; i++) {
+    await wait("#daily-heading", i + " of 3");
+    await click("#daily-reveal");
+    await wait("#daily-tally", "0 of " + i);
+    await click("#daily-next");
+  }
+  await wait("#daily-count", "5 of 5");
   if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-today.png" });
   await click("#show-new");
   await create("Tactics");
   await wait("#daily-count", "0 of 10");
+  assert.equal(await get("#weekly").evaluate((node) => node.open), false);
   const daily = dailyFixtures();
   await click("#show-import");
   await page.setInputFiles("#pgn-form input[type=file]", daily.games);
@@ -281,6 +295,42 @@ async function check(page) {
   await wait("#daily-feedback", "Delayed test · Mate");
   await wait("#daily-tally", "1 of 10");
   await click("#daily-close");
+  await click("#weekly > summary");
+  await wait("#weekly-body .week-focus", "Small sample");
+  await wait("#weekly-body .week-focus", "1/2");
+  assert.equal(await get(".week-activity > span").count(), 7);
+  await get("#weekly").evaluate((el) => el.scrollIntoView());
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-weekly.png" });
+  const [download] = await Promise.all([page.waitForEvent("download"), click("#weekly-save")]);
+  assert.match(download.suggestedFilename(), /7d\.md$/);
+  const report = await readFile(await download.path(), "utf8");
+  assert.match(report, /Game decisions \| 1\/2/);
+  assert.match(report, /Positions to replay/);
+  assert.match(report, /https:\/\/www.chess.com\/game\/live\/9871/);
+  await click("#weekly-back");
+  await wait("#weekly-body .week-focus", "Puzzle practice");
+  await click("#weekly-forward");
+  await wait("#weekly-body .week-focus", "Game decisions");
+  await page.selectOption("#weekly-days", "30");
+  await wait("#weekly-body", "30");
+  await get(".week-activity > span:nth-child(30)").waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click("#weekly-body .primary");
+  await wait("#daily-heading", "Replay");
+  await get("#daily-form input").fill("Qxf7#");
+  await click("#daily-form button.primary");
+  await wait("#daily-tally", "1 of 1 correct");
+  await click("#daily-compare");
+  await wait("#lesson-branches", "Qxf7#");
+  await click("#lesson-close");
+  await click("#daily-close");
+  await wait("#daily-count", "1 of 10");
+  await get("#weekly-body summary").filter({ hasText: "Mate · Game decisions" }).click();
+  await get("#weekly-body .week-events button").first().click();
+  await get("#scrub").waitFor();
+  assert.equal(await get("#scrub").inputValue(), "6");
+  await click("#tab-review");
+  await click("#weekly > summary");
   await click("#daily-details summary");
   await wait("#daily-report", "1/1");
   await wait("#daily-report", "1/2");

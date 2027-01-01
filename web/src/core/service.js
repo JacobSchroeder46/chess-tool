@@ -14,6 +14,7 @@ import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
 import { editTraining, markSeen, trainingData } from "./training.js";
 import { dailyPlan, skillReport } from "./daily.js";
+import { weeklyReport } from "./weekly.js";
 import { puzzleHint, puzzleLesson } from "./lesson.js";
 
 const MAX_BATCH = 500;
@@ -121,14 +122,26 @@ export function createService({ db, createEngine, exclusively, onChange, network
       editTraining: (profile, change) => editTraining(archive, profile, change),
       markSeen: (profile, key) => markSeen(archive, profile, key),
       skillReport: (profile) => skillReport(archive, profile),
+      weeklyReport: (profile, days, offset) => weeklyReport(archive, profile, days, offset),
       dailyPlan: async (profile, goal) => {
         const { next, ...summary } = await dailyPlan(archive, profile, goal);
         return { ...summary, next: next?.type ?? null };
       },
-      beginDaily: async (profile, goal) => {
+      beginDaily: async (profile, goal, replay = null) => {
         const id = ++dailyRequest;
         exercise = null;
-        const { next } = await dailyPlan(archive, profile, goal);
+        let next;
+        if (replay) {
+          if (replay.source === "recall") {
+            const row = await archive.get("repertoire", [profile, replay.key]);
+            if (!row || row.updated !== replay.updated) throw new Error("Refresh your coaching report. This opening changed.");
+            next = { type: "opening", key: row.key, updated: row.updated };
+          } else {
+            const { pgn_sha256 } = await archive.gameRecord(profile, replay.gameId);
+            if (pgn_sha256 !== replay.revision) throw new Error("Refresh your coaching report. This game changed.");
+            next = { type: "retry", key: replay.key, gameId: replay.gameId, ply: replay.ply + 1 };
+          }
+        } else ({ next } = await dailyPlan(archive, profile, goal));
         if (!next || id !== dailyRequest) return null;
         if (next.study) return { type: next.type, study: next.study };
         let fen = next.key, chess960 = false;
@@ -140,7 +153,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
           if (next.test && !fresh) throw new Error("This puzzle was just opened. Refresh your plan.");
         }
         if (id !== dailyRequest) return null;
-        exercise = { id, profile, next };
+        exercise = { id, profile, next, unscored: Boolean(replay) };
         return { type: next.type, id, fen, chess960 };
       },
       answerDaily: async (profile, id, guess, timeTaken) => {
@@ -151,12 +164,17 @@ export function createService({ db, createEngine, exclusively, onChange, network
         try {
           if (next.type === "opening") {
             const row = await archive.get("repertoire", [profile, next.key]);
+            if (item.unscored) {
+              if (!row || row.updated !== next.updated) throw new Error("Refresh your coaching report. This opening changed.");
+              return { correct: row.choices.some((c) => c.uci === guess), choices: row.choices };
+            }
             const { result } = await editRepertoire(archive, profile, { ...next, kind: "answer", uci: guess });
             return { correct: result.hit, choices: row.choices };
           }
           const { gameId, ply, key: position, previous, test } = next;
           const result = await checkGuess(archive, profile,
-            { gameId, ply, guess, expectedPosition: position, timeTaken, daily: { previous, test } }, createEngine, SECONDS_PER_POSITION);
+            { gameId, ply, guess, expectedPosition: position, timeTaken: item.unscored ? null : timeTaken,
+              daily: { previous, test } }, createEngine, SECONDS_PER_POSITION);
           return { ...result, test, lesson: { gameId, ply, position, guess } };
         } catch (error) {
           item.busy = false;

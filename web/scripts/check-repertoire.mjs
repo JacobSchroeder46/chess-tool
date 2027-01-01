@@ -204,6 +204,17 @@ try {
   await wait("#daily-feedback", "Prepared");
   await click("#daily-close");
   await wait("#daily-count", "4 of 10");
+  await click("#weekly > summary");
+  await wait("#weekly-body", "Black openings");
+  await get("#weekly-body summary").filter({ hasText: "Black openings" }).click();
+  await get("#weekly-body button").filter({ hasText: "Rehearse" }).first().click();
+  await wait("#daily-prompt", "Black to move");
+  await get("#daily-form input").fill("c5");
+  await click("#daily-form button.primary");
+  await wait("#daily-tally", "1 of 1 correct");
+  await click("#daily-next");
+  await click("#tab-openings");
+  await wait("#rep-stats", "0/2 recalled");
   assert.deepEqual(errors, []);
   console.log("Repertoire browser checks passed.");
 } catch (error) {

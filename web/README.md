@@ -125,6 +125,38 @@ centipawns or less than 2.5 percentage points of estimated winning chances.
 This includes sound alternatives. A higher ratio by itself does not establish
 that training caused an improvement.
 
+## Weekly coaching report
+
+In **Review**, expand **Weekly coaching report**. Pick 7 or 30 local calendar
+days, including today so far. The arrows move one period at a time. Each
+report compares the selected dates with the immediately preceding dates of
+the same length. The report includes the whole profile, regardless of game
+filters. Use **Save report** for a local Markdown file with results, source
+games and positions to replay. The file contains opponent names and game
+links, so review it before sharing.
+
+The activity chart counts distinct boards trained each day. Success rates
+use the first decision per board within each category and period. Practice,
+delayed tests and opening recall have separate denominators. Saved reviews
+count as activity. The game analysis count covers dated standard games,
+and only analyzed decisions contribute to tactical scores. **After practice**
+is the subset of game decisions played after the first recorded puzzle
+attempt for that theme. Previously practiced puzzle boards are excluded.
+Expanding a skill shows both periods and opens supporting games at the
+decision. Results use the latest available analysis and current puzzle labels.
+
+The report compares rates once each period has five distinct examples.
+A drop of 15 percentage points flags a skill to revisit. A score below 70%
+suggests practice, especially if both periods were below that threshold.
+At 70% or better, a rise of 15 points flags improvement. A stable score
+of at least 85% suggests maintenance. These are coaching heuristics.
+
+**Replay** picks up to three distinct misses, favoring different skills and
+larger game losses. Replay uses current saved choices for openings. It leaves
+the daily goal, first attempts and schedules unchanged. Opening a position
+in replay or following a game example records exposure so it cannot be
+selected later as an unseen delayed test.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.

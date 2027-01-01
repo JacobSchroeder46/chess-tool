@@ -178,6 +178,19 @@
           <button class="primary" id="daily-start" disabled>Start</button>
         </div>
         <p id="daily-mix" class="hint"></p>
+        <details id="weekly">
+          <summary>Weekly coaching report</summary>
+          <div class="bar">
+            <select id="weekly-days" aria-label="Coaching period">
+              <option value="7">7 days</option><option value="30">30 days</option>
+            </select>
+            <span class="spacer"></span>
+            <button id="weekly-back" aria-label="Earlier period">‹</button>
+            <button id="weekly-forward" aria-label="Later period" disabled>›</button>
+            <button id="weekly-save" disabled>Save report</button>
+          </div>
+          <div id="weekly-body"></div>
+        </details>
         <details id="daily-details">
           <summary>How am I improving?</summary>
           <div id="daily-report"></div>
