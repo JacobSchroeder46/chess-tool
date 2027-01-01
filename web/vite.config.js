@@ -21,6 +21,18 @@ const engineFiles = {
 
 const publishEngine = {
   name: "publish-engine",
+  configurePreviewServer(server) {
+    // Match public/_headers for hashed assets and the versioned engine.
+    // WebKit can reject revalidated worker scripts under COEP on a second
+    // start when preview uses its default no-cache instead of immutable.
+    server.middlewares.use((request, response, next) => {
+      const path = request.url.split("?")[0];
+      if (path.startsWith("/assets/") || path.startsWith(`/engine/${version}/`)) {
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      next();
+    });
+  },
   generateBundle() {
     if (!SOURCE_REPO_URL) this.warn("SOURCE_REPO_URL in src/config.js is empty. Set it before publishing, as the GPL requires a link to the source.");
     for (const [fileName, [path]] of Object.entries(engineFiles)) {

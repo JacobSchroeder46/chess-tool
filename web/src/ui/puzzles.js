@@ -289,11 +289,20 @@ function showResult(text, state = "") {
 }
 
 function resetPuzzle() {
+  board.game().checked = false;
   $("puzzle-drill").hidden = $("puzzle-compare").hidden = true;
   showResult("");
   $("puzzle-retry").hidden = true;
   $("puzzle-show").hidden = false;
   board.showLast();
+}
+
+export function assistPuzzle() {
+  const game = board.game();
+  if (!game?.puzzle || game.recorded) return;
+  game.recorded = true;
+  recorded.set(game.puzzle.position, Date.now() / 1000 + 600);
+  $("puzzle-about").append(" Explored · practice only.");
 }
 
 /** The first move tried in a puzzle is the answer. Once it is over, moves just explore. */
@@ -369,5 +378,6 @@ function finish(result, text) {
   if (over && result.themes?.length) text += " Engine move · " + result.themes.map((t) => t.name + ": " + t.why).join(" ");
   showResult(text, result.correct ? "right" : over ? "" : "wrong");
   $("puzzle-retry").hidden = $("puzzle-show").hidden = over;
-  if (over) { board.endPuzzle(); training.finished(result); }
+  board.endPuzzle(over);
+  if (over) training.finished(result);
 }

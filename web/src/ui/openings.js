@@ -1,6 +1,7 @@
 // The Openings tab: the tree of moves on a board of its own, repertoire gaps and traps.
 
 import { drawBoard } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { createBook } from "./book.js";
 import { setupRepertoire } from "./repertoire.js";
 import { legalMoves } from "../core/legal.js";
@@ -122,6 +123,8 @@ const back = () => (path.length ? goTo(path.slice(0, -1), root) : undefined);
 
 function renderBoard() {
   drawBoard($("tree-board"), { fen: tree.fen, move: path.at(-1), flipped: perspective() === "black", picked, moves: choices });
+  offerExplore($("tree-board"), { root: tree.fen, flipped: perspective() === "black",
+    history: { fen: root ?? INITIAL_FEN, ucis: path.map((m) => m.uci ?? m.from + m.to) } });
 }
 
 export function stopExplorer() {

@@ -3,6 +3,7 @@ import { chooseReply, repertoirePgn } from "../core/repertoire.js";
 import { expandLine } from "../core/studies.js";
 import { legalMoves, typedMove } from "../core/legal.js";
 import { drawBoard, enableDragging } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { core } from "./core.js";
 import { setupContinuation } from "./continuation.js";
 import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
@@ -213,11 +214,24 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   function draw() {
     const { fen, color, legal, picked, move } = session;
     drawBoard($("recall-board"), { fen, flipped: color === "black", picked, moves: legal, move });
+    const d = session;
+    offerExplore($("recall-board"), {
+      root: d.startFen, path: d.played, history: { fen: d.root, ucis: d.path.map((m) => m.uci) },
+      flipped: color === "black", free: d.answered && !continuation.active(),
+      assisted: !d.busy && !d.answered && !d.assisted, busy: d.busy && !d.answered,
+      enter() {
+        if (d.answered || d.assisted) return;
+        d.assisted = true;
+        $("recall-status").textContent = "Unscored practice · Your review schedule will stay unchanged.";
+        draw();
+      },
+    });
   }
   function ask(row, root = row.root, path = movesOf(row), prompt = "") {
     continuation.reset();
     const fen = path.at(-1)?.fen ?? root;
-    Object.assign(session, { row, root, path, fen, move: path.at(-1), legal: legalMoves(fen), picked: null, busy: false });
+    Object.assign(session, { row, root, path, fen, move: path.at(-1), legal: legalMoves(fen), picked: null, busy: false,
+      startFen: fen, played: [], assisted: false, answered: false, attempt: null });
     $("recall-turn").textContent = capital(row.color) + " to move · " + textLine(path);
     $("recall-form").hidden = false;
     $("recall-input").value = "";
@@ -227,7 +241,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   }
   function start(first) {
     const { profile, color } = snapshot();
-    session = { profile, color, records: new Map(rows.map((r) => [r.key, r])), visited: new Set(), hits: 0 };
+    session = { profile, color, records: new Map(rows.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
     $("recall-count").textContent = "";
     $("recall").showModal();
     ask(first);
@@ -263,6 +277,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       }
       d.fen = path.at(-1).fen;
       d.move = path.at(-1);
+      d.played = path.slice(d.path.length);
       draw();
       $("recall-status").textContent = reply ? `Your opponents played ${reply.move.san} here. Prepare a response to extend your line.`
         : "End of your prepared line.";
@@ -284,15 +299,20 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     if (!d || d.busy) return;
     if (continuation.active()) return continuation.move(d, uci);
     d.busy = true;
+    draw();
     const { row } = d;
     try {
-      const { result } = await core("editRepertoire", d.profile, { kind: "answer", color: d.color,
-        root: row.root, path: row.path, updated: row.updated, uci });
-      if (session !== d) return;
-      d.attempt = result.at;
+      if (!d.assisted) {
+        const { result } = await core("editRepertoire", d.profile, { kind: "answer", color: d.color,
+          root: row.root, path: row.path, updated: row.updated, uci });
+        if (session !== d) return;
+        d.attempt = result.at;
+        d.hits += Number(result.hit);
+        d.scored++;
+        $("recall-count").textContent = `${d.hits} of ${d.scored} recalled on the first try`;
+      }
+      d.answered = true;
       d.visited.add(row.key);
-      d.hits += Number(result.hit);
-      $("recall-count").textContent = `${d.hits} of ${d.visited.size} recalled on the first try`;
       const saved = row.choices.map((choice) => {
         const m = d.legal.find((m) => m.uci === choice.uci);
         return { ...m, color: row.color, number: Number(d.fen.split(" ")[5]), plan: choice.plan };
@@ -305,12 +325,13 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       $("recall-form").hidden = true;
       d.picked = null;
       d.legal = [];
-      if (chosen) { d.fen = chosen.fen; d.move = chosen; }
+      if (d.assisted) $("recall-status").textContent += " · Unscored practice";
+      if (tried) { d.fen = tried.fen; d.move = tried; d.played = [tried]; }
       draw();
       for (const m of targets) action(chosen ? "Play the reply" : "Continue with " + m.san, () => continueLine(d, m), true);
       nextAction(d);
     } catch (error) {
-      if (session === d) { d.busy = false; $("recall-status").textContent = error.message; }
+      if (session === d) { d.busy = false; draw(); $("recall-status").textContent = error.message; }
     }
   }
 

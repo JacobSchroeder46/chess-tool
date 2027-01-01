@@ -94,6 +94,12 @@ try {
   await get("#endgame-review").waitFor();
   await wait("#endgame-outcome", "Practice cutoff");
   await wait("#endgame-game-summary", "material estimate only");
+  await click("#endgame-board-explore");
+  await wait("#explore-at", "1 / 1");
+  await get("#explore-lines .pv-row").first().waitFor();
+  await click("#explore-reset");
+  await wait("#explore-turn", "White to move");
+  await click("#explore-close");
 
   // Check with Stockfish (live continuation on unanalyzed game)
   await click("#endgame-check-sf");

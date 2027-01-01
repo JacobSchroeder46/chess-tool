@@ -51,6 +51,7 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
     const [, side, , , , number] = d.fen.split(" ");
     r.path.push({ ...move, color: side === "w" ? "white" : "black", number: Number(number) });
     d.fen = move.fen;
+    d.played = r.path.slice(d.path.length);
     d.move = move;
     d.picked = null;
     d.legal = [];
@@ -76,6 +77,7 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
       return;
     }
     const r = round = { d, path: path.slice(), level: level.value, grades: [] };
+    draw();
     actions.replaceChildren();
     $("recall-play").hidden = $("recall-reveal").hidden = true;
     $("recall-title").textContent = "Beyond the repertoire";
@@ -124,6 +126,7 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
   function fail(r, error) {
     if (round !== r) return;
     stop();
+    draw();
     status.textContent = error.message + " Practice wasn’t saved. Recall is unchanged.";
     nextAction(r.d);
   }
@@ -149,7 +152,7 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
     core("practiceStop").catch(showError);
     core("stopLive").catch(showError);
     try {
-      if (grades.length) {
+      if (grades.length && !d.assisted) {
         status.textContent = "Saving practice…";
         const play = { level, grades, path: codes(path.slice(d.path.length)).join(" "),
           root: d.root, prefix: codes(d.path).join(" ") };
@@ -157,11 +160,13 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
           color: d.color, updated: d.attempt, play });
       }
       if (r !== round) return;
-      status.textContent = [end, grades.length && `Saved · ${mean(grades)} cp average loss. Pick a move to explore it.`].filter(Boolean).join(" ");
+      const label = d.assisted ? "Unscored practice" : "Saved";
+      status.textContent = [end, grades.length && `${label} · ${mean(grades)} cp average loss. Pick a move to explore it.`].filter(Boolean).join(" ");
       const explore = (moves, root) => { $("recall").close(); return goTo(moves, root); };
       checks($("recall-checks"), path, d.root, d.path.length + 2, grades, explore);
       actions.append(btn("Explore full line", () => explore(path, d.root)));
       round = null;
+      draw();
       nextAction(d);
     } catch (error) { fail(r, error); }
   }

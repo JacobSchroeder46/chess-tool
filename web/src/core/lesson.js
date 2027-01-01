@@ -45,7 +45,7 @@ function frames(start, chess960, uci, rest) {
     const tags = motifs(positionFen(pos), code);
     const color = pos.turn, number = pos.fullmoves;
     const san = makeSanAndPlay(pos, move);
-    steps.push({ san, color, number, from: code.slice(0, 2), to: code.slice(2, 4), fen: positionFen(pos), tags,
+    steps.push({ san, uci: code, color, number, from: code.slice(0, 2), to: code.slice(2, 4), fen: positionFen(pos), tags,
       material: sign * (materialBalance(pos.board) - material) });
   }
   return steps;
@@ -83,6 +83,6 @@ export async function puzzleLesson(archive, profile, puzzle, engine = null, canc
     const grade = gradeMove(baseline, after, start.turn === "white");
     add(name, uci, tail(after.line), after, grade.cpl, acceptable(grade));
   }
-  return { root: positionFen(start), branches, requested: engine ? request.depth : depth,
+  return { root: positionFen(start), chess960: game.chess960, branches, requested: engine ? request.depth : depth,
     changed: baseline.best !== before.best_move_uci, fresh: Boolean(engine) };
 }

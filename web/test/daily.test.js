@@ -86,6 +86,20 @@ it("does not turn an abandoned test back into a fresh one or allow two tabs to g
   expect((await plan()).done).toBe(1);
 });
 
+it("gives feedback after Explore without crediting a solve or rescheduling an opening", async () => {
+  const { core, plan, start } = await library();
+  const puzzle = await start();
+  expect(await core("answerDaily", "tester", puzzle.id, "h5f7", 600, true)).toMatchObject({ correct: true });
+  expect((await core("exportUserData", "tester")).puzzle_attempts).toHaveLength(0);
+  await core("editRepertoire", "tester", { path: "", root: INITIAL_FEN, color: "white", kind: "save", uci: "e2e4", plan: "" });
+  const rows = await core("repertoire", "tester", "white");
+  const opening = await start();
+  expect(opening.type).toBe("opening");
+  expect(await core("answerDaily", "tester", opening.id, "e2e4", 800, true)).toMatchObject({ correct: true });
+  expect(await core("repertoire", "tester", "white")).toEqual(rows);
+  expect((await plan()).done).toBe(0);
+});
+
 it("credits one board per local day, records opening recall, and keeps the daily goal across sources", async () => {
   const { core, plan, start, seed } = await library();
   const props = { path: "", root: INITIAL_FEN, color: "white" };

@@ -41,6 +41,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const analyses = new AnalysisQueue(archive, createEngine);
   const practice = new Practice(createEngine, analyses);
   const live = new LiveAnalysis(createEngine);
+  // Independent from a drill's own opponent, grading and the game viewer.
+  const exploration = new LiveAnalysis(createEngine);
   const advisor = new LiveAnalysis(createEngine);
   const coach = new LiveAnalysis(createEngine);
   let lessonRequest = 0;
@@ -108,6 +110,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
       deleteStudy: (profile, id, study) => storeStudy(archive, profile, id, study, true),
       liveEvaluation: (request, progress) => live.evaluate(request, progress),
       stopLive: () => live.stop(),
+      exploreEvaluation: (request, progress) => exploration.evaluate(request, progress),
+      stopExploring: () => exploration.stop(),
       saveAnnotations: (profile, id, note, tags) => archive.saveAnnotations(profile, id, note, tags),
       legalMoves,
 
@@ -178,10 +182,11 @@ export function createService({ db, createEngine, exclusively, onChange, network
         exercise = { id, profile, next, unscored: Boolean(replay) };
         return { type: next.type, id, fen, chess960 };
       },
-      answerDaily: async (profile, id, guess, timeTaken) => {
+      answerDaily: async (profile, id, guess, timeTaken, assisted = false) => {
         const item = exercise;
         if (!item || item.profile !== profile || item.id !== id || item.busy) throw new Error("Reopen today’s plan.");
         item.busy = true;
+        if (assisted) item.unscored = true;
         const { next } = item;
         try {
           if (next.type === "opening") {

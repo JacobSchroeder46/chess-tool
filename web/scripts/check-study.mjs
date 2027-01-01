@@ -103,6 +103,9 @@ try {
   await click("#review-pin");
   await click("#compare-prev");
   await wait("#compare-diff", "Changed");
+  await click("#compare-board-explore");
+  await wait("#explore-at", "0 / 0");
+  await click("#explore-close");
   await click("#compare-close");
   await click("#flip");
   await click("#review-save");
@@ -130,6 +133,10 @@ try {
   await get("#blind-form input").fill("c4");
   await click("#blind-form .primary");
   await wait("#blind-feedback", "Best reply");
+  await get("#blind-board [data-square=b8]").dragTo(get("#blind-board [data-square=c6]"));
+  await wait("#explore-at", "2 / 2");
+  await get("#explore-lines .pv-row").first().waitFor();
+  await click("#explore-close");
   await click("#blind-continue");
   await wait("#blind-feedback", "follow-up");
   await click("#blind-reveal");

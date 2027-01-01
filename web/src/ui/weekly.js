@@ -147,10 +147,14 @@ export function setupWeekly({ profile, saveFile, replay, openGame }) {
     $("weekly-forward").disabled = !offset;
     $("weekly-back").disabled = offset >= 520;
     $("weekly-save").disabled = true;
-    const expanded = new Set([...body.querySelectorAll("details[open]")].map((d) => d.querySelector("summary").textContent));
-    if (!report || report.current.activity.length !== Number(days.value)) body.replaceChildren(hint("Reviewing games and practice…"));
+    const openSections = () => new Set([...body.querySelectorAll("details[open]")].map((d) => d.querySelector("summary").textContent));
+    const replacing = !report || report.current.activity.length !== Number(days.value);
+    const previous = replacing ? openSections() : null;
+    if (replacing) body.replaceChildren(hint("Reviewing games and practice…"));
     const result = await core("weeklyReport", key, Number(days.value), offset);
     if (mine !== request || profile() !== key) return;
+    // A player can open a section while the report refreshes after a replay.
+    const expanded = previous ?? openSections();
     report = result;
     render(key);
     for (const d of body.querySelectorAll("details")) {

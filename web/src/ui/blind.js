@@ -4,6 +4,7 @@ import { drawBoard } from "./board.js";
 import { core } from "./core.js";
 import { $, guard } from "./dom.js";
 import { livePosition, stopLive } from "./live.js";
+import { offerExplore } from "./explore.js";
 
 const delays = { again: 600000, hard: 86400000, good: 259200000, easy: 604800000 };
 let page, selected, save, drill;
@@ -11,6 +12,15 @@ let page, selected, save, drill;
 function draw() {
   const d = drill;
   drawBoard($("blind-board"), { fen: d.fen, flipped: d.flipped, picked: d.picked, moves: d.legal, move: d.move });
+  offerExplore($("blind-board"), {
+    root: d.root, path: d.path, history: { fen: d.request.fen, ucis: d.request.ucis.slice(0, d.start) },
+    flipped: d.flipped, chess960: d.request.chess960, free: d.checked,
+    enter() {
+      if (d.checked || d.busy) return;
+      d.explored = true;
+      $("blind-feedback").textContent = "Analysis used · You can still rate this review.";
+    },
+  });
 }
 
 function ask(text) {
@@ -18,6 +28,7 @@ function ask(text) {
   d.legal = legalMoves(d.fen, "chess", d.request.chess960);
   d.picked = null;
   d.hints = 0;
+  d.explored = false;
   d.checked = false;
   d.busy = false;
   $("blind-form").hidden = !d.legal.length;
@@ -34,7 +45,8 @@ export function startBlind() {
   const { game, ply, line, flipped } = page.state();
   page.stopPlaying();
   stopLive();
-  drill = { s, flipped, fen: line?.at(-1)?.fen ?? game.fens[ply], request: livePosition(game, ply, line), steps: [] };
+  const fen = line?.at(-1)?.fen ?? game.fens[ply];
+  drill = { s, flipped, fen, root: fen, request: livePosition(game, ply, line), steps: [], path: [] };
   drill.start = drill.request.ucis.length;
   $("blind").showModal();
   ask("Find a move before revealing the analysis.");
@@ -64,13 +76,14 @@ async function check(mode) {
     const grade = !guess ? "Revealed" : before.best === guess.uci ? "Best move"
       : result.grade.missed ? result.grade.missed.replaceAll("_", " ")
         : result.grade.cpl <= 50 || result.grade.win_drop < 2.5 ? "Good alternative" : "Try another idea";
-    d.steps.push({ guess: guess?.uci ?? "", grade: grade + (d.hints ? " (hint)" : "") });
+    d.steps.push({ guess: guess?.uci ?? "", grade: grade + (d.explored ? " (analysis)" : d.hints ? " (hint)" : "") });
     d.checked = true;
     d.picked = null;
     d.reply = guess && result.after.moves[0];
     const reasons = motifs(d.fen, before.best).map((tag) => tag.why);
     if (guess) {
       d.request.ucis.push(guess.uci);
+      d.path.push(guess);
       d.fen = guess.fen;
       d.move = guess;
     }
@@ -118,6 +131,7 @@ export function setupBlind(parts, current, store) {
   $("blind-continue").onclick = () => {
     const d = drill;
     d.request.ucis.push(d.reply.uci);
+    d.path.push(d.reply);
     d.move = d.reply;
     d.fen = d.reply.fen;
     ask("Stockfish played " + d.move.san + ". Find your follow-up.");

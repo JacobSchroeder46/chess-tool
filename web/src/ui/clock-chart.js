@@ -1,4 +1,5 @@
 import { drawBoard } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { chartData, nearestPoint } from "./clock-chart-data.js";
 import { capital, el, hint, showError } from "./dom.js";
 
@@ -83,6 +84,10 @@ export function clockChart(points, example, markSeen) {
       if (item.position) {
         const board = el("div", { className: "board", role: "img" });
         drawBoard(board, { fen: item.position, flipped: item.color === "black", moves: [] });
+        const explore = el("button", { type: "button" });
+        const root = item.position + " 0 " + item.number; // position keys omit the move counters
+        offerExplore(board, { root, flipped: item.color === "black", chess960: item.chess960, free: true }, explore);
+        info.querySelector(".clock-example-actions").append(explore);
         preview.prepend(board);
         markSeen(item.position).catch(showError);
       }

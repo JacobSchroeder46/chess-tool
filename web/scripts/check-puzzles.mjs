@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright-core";
+import { chromium, webkit } from "playwright-core";
 import { preview } from "vite";
 
 function fixtures() {
@@ -107,6 +107,28 @@ async function check(page) {
   // A miss, retry, reveal and revisit still count as only one additional attempt.
   await click("#board [data-square=g1]");
   await click("#board [data-square=f3]");
+  await get("#puzzle-retry").waitFor();
+  // Directly continue the missed move. The original answer and retry must survive.
+  await click("#board [data-square=g8]");
+  await get("#board .target").first().click();
+  await wait("#explore-at", "2 / 2");
+  await get("#explore-lines .pv-row").nth(1).waitFor();
+  await get("#explore-lines .pv-moves button").nth(1).click();
+  await wait("#explore-at", "4 / 4");
+  await click("#explore-prev");
+  await wait("#explore-at", "3 / 4");
+  await click("#explore-next");
+  await click("#explore-reset");
+  await wait("#explore-turn", "White to move · 2");
+  await click("#explore-live");
+  await wait("#explore-note", "Live lines off");
+  await get("#explore-input").fill("d4");
+  await get("#explore-input").press("Enter");
+  await wait("#explore-at", "1 / 1");
+  await click("#explore-flip");
+  assert.equal(await get("#explore-board .square").first().getAttribute("data-square"), "h1");
+  await page.keyboard.press("Escape");
+  assert.match(await get("#board").getAttribute("aria-label"), /After Nf3/);
   await click("#puzzle-retry");
   await click("#puzzle-show");
   await wait("#puzzle-progress", "2 first tries");
@@ -181,6 +203,11 @@ async function check(page) {
   await wait("#puzzle-result", "Quiet move");
   await click("#puzzle-drill");
   await wait("#blind-prompt", "White to move");
+  await click("#blind-board-explore");
+  await wait("#explore-note", "Live lines off");
+  await click("#explore-live");
+  await click("#explore-close");
+  await wait("#blind-feedback", "Analysis used");
   assert.equal(await get("#scrub").inputValue(), "2");
   await click("#blind-close");
   await page.reload();
@@ -208,6 +235,14 @@ async function check(page) {
   await page.keyboard.press("ArrowLeft");
   await wait("#lesson-at", "0 /");
   await click("#lesson-next");
+  await click("#lesson-board-explore");
+  await wait("#explore-path", "Nf3");
+  await get("#explore-lines .pv-row").nth(1).waitFor();
+  assert(await get("#explore").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-explore.png" });
+  await click("#explore-reset");
+  await click("#explore-close");
+  await wait("#lesson-at", "1 /");
   assert(await page.evaluate(() => document.querySelector("#lesson").scrollWidth <= document.querySelector("#lesson").clientWidth));
   if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-puzzle.png" });
   await click("#lesson-deep");
@@ -230,6 +265,13 @@ async function check(page) {
   await page.selectOption("#puzzle-theme", "");
   await wait("#puzzle-range", "1–30 of 61");
   await page.selectOption("#puzzle-mode", "blind");
+  await click("#puzzle-list li:nth-child(5) button");
+  await wait("#board-explore", "Explore unscored");
+  await click("#board-explore");
+  await click("#explore-close");
+  await wait("#puzzle-about", "Explored");
+  await click("#puzzle-show");
+  await wait("#puzzle-result", "best move");
   await click("#puzzle-mix");
   await wait("#puzzles-text", "Shuffled");
   assert.doesNotMatch(await get("#puzzle-about").innerText(), /You played/);
@@ -242,6 +284,16 @@ async function check(page) {
   await wait("#daily-prompt", "White to move");
   await click("#daily-board [data-square=d2]");
   await click("#daily-board [data-square=d4]");
+  await wait("#daily-feedback", "Correct");
+  await click("#daily-board [data-square=g8]");
+  await get("#daily-board .target").first().click();
+  await wait("#explore-at", "2 / 2");
+  await click("#explore-reset");
+  await wait("#explore-at", "0 / 2");
+  await click("#explore-board [data-square=d2]");
+  await click("#explore-board [data-square=d4]");
+  await wait("#explore-at", "1 / 1");
+  await click("#explore-close");
   await wait("#daily-feedback", "Correct");
   await click("#daily-compare");
   await wait("#lesson-branches", "Saved best");
@@ -294,6 +346,11 @@ async function check(page) {
   await click("#daily-form button.primary");
   await wait("#daily-feedback", "Delayed test · Mate");
   await wait("#daily-tally", "1 of 10");
+  await click("#daily-board-explore");
+  await wait("#explore-note", "Game over");
+  await click("#explore-reset");
+  await wait("#explore-turn", "White to move · 4");
+  await click("#explore-close");
   await click("#daily-close");
   await click("#weekly > summary");
   await wait("#weekly-body .week-focus", "Small sample");
@@ -344,20 +401,21 @@ async function check(page) {
   assert.deepEqual(errors, []);
 }
 
-const server = await preview({ preview: { host: "127.0.0.1", port: 45178 } });
+const live = process.argv.includes("--live");
+const server = live ? null : await preview({ preview: { host: "127.0.0.1", port: 45178 } });
 let browser;
 try {
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  browser = process.argv.includes("--webkit") ? await webkit.launch() : await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ viewport: { width: 1420, height: 900 } });
   page.setDefaultTimeout(15000);
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(live ? "https://chess-tool.jl04schroeder.workers.dev/" : server.resolvedUrls.local[0]);
   try { await check(page); }
   catch (error) {
-    console.error(await page.locator("#message, #daily-feedback, #daily-mix, #daily-report, #lesson-status, #set-feedback, #organize-feedback").allTextContents());
+    console.error(await page.locator("#message, #explore-note, #daily-feedback, #daily-mix, #daily-report, #lesson-status, #set-feedback, #organize-feedback").allTextContents());
     throw error;
   }
   console.log("Puzzle browser checks passed.");
 } finally {
   await browser?.close();
-  await server.close();
+  await server?.close();
 }

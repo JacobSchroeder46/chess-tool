@@ -44,6 +44,10 @@ export function liveSearch(position, progress) {
   return request("liveEvaluation", [position], progress);
 }
 
+export function exploreSearch(position, progress) {
+  return request("exploreEvaluation", [position], progress);
+}
+
 function request(method, args, progress) {
   if (broken) return Promise.reject(broken);
   return new Promise((resolve, reject) => {

@@ -1,4 +1,5 @@
 import { drawBoard } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { core } from "./core.js";
 import { $, capital, el, hint } from "./dom.js";
 
@@ -14,6 +15,8 @@ export function setupLesson(board) {
     d.index = Math.max(0, Math.min(index, steps.length));
     const move = steps[d.index - 1];
     drawBoard($("lesson-board"), { fen: move?.fen ?? d.data.root, move, flipped: d.flipped, moves: [] });
+    offerExplore($("lesson-board"), { root: d.data.root, path: steps.slice(0, d.index),
+      chess960: d.data.chess960, flipped: d.flipped, free: true });
     $("lesson-at").textContent = `${d.index} / ${steps.length}`;
     $("lesson-prev").disabled = $("lesson-start").disabled = !move;
     $("lesson-next").disabled = d.index === steps.length;

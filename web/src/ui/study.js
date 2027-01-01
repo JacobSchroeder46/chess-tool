@@ -6,6 +6,7 @@ import { core } from "./core.js";
 import { $, el, formatDate, guard, showError } from "./dom.js";
 import { setupBlind, startBlind } from "./blind.js";
 import { studyPgn } from "./study-pgn.js";
+import { offerExplore } from "./explore.js";
 
 let page, active, pinned, inkStart, rightStart;
 let drawing = false, inboxRows = [], inboxSerial = 0, pending = 0;
@@ -229,6 +230,7 @@ function renderCompare() {
   $("compare-prev").disabled = index === 0;
   $("compare-next").disabled = index === frames.length - 1;
   pinned.legal = legalMoves(frame.fen, "chess", active.chess960);
+  offerExplore($("compare-board"), { root: frame.fen, flipped: page.state().flipped, chess960: active.chess960, free: true });
   $("compare-move").replaceChildren(new Option("Move…", ""), ...pinned.legal.map((m) => new Option(m.san, m.uci)));
 }
 

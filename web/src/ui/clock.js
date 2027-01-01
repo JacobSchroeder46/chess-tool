@@ -2,6 +2,7 @@
 
 import { legalMoves, typedMove } from "../core/legal.js";
 import { drawBoard, enableDragging } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { clockReports } from "./clock-review.js";
 import { clockChart } from "./clock-chart.js";
 import { core } from "./core.js";
@@ -252,6 +253,26 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
       move: active.move,
       moves: active.done || active.busy ? [] : active.legal,
     });
+    const d = active;
+    offerExplore(boardEl, {
+      root: d.task.fen, path: d.done && d.bestView ? [d.move] : [], flipped: d.color === "black",
+      chess960: d.task.chess960, free: d.done, busy: d.busy, assisted: !d.done && !d.retried,
+      enter() {
+        if (d.done || d.busy) return;
+        stopTimer();
+        const paused = performance.now();
+        d.retried = true;
+        feedbackEl.textContent = "Unscored practice";
+        draw();
+        return () => {
+          if (active !== d || d.done || d.busy) return;
+          const delay = performance.now() - paused;
+          d.startedAt += delay;
+          d.deadline += delay;
+          tickTimer = setInterval(updateCountdown, 100);
+        };
+      },
+    });
   }
 
   function updateTally() {
@@ -334,6 +355,7 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
     const mine = d.req;
     const elapsedSec = Math.max(0, (performance.now() - d.startedAt) / 1000);
     d.busy = true;
+    draw();
     promoEl.hidden = true;
     formEl.hidden = true;
     feedbackEl.removeAttribute("data-correct");
@@ -350,6 +372,7 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
     } catch (error) {
       if (active === d && mine === requestId) {
         d.busy = false;
+        draw();
         feedbackEl.textContent = error.message;
         formEl.hidden = false;
       }
@@ -412,6 +435,7 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
     const item = session.items[session.index];
     if (!item) { close(); return; }
     active = null;
+    offerExplore(boardEl, null);
     promoEl.hidden = true;
     actionsEl.hidden = true;
     formEl.hidden = true;

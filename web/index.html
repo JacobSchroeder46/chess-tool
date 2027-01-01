@@ -210,7 +210,7 @@
           <div>
             <strong id="compare-title"></strong><p id="compare-diff" class="hint"></p>
             <div class="bar"><button id="compare-prev" aria-label="Previous comparison move">◀</button><button id="compare-next" aria-label="Next comparison move">▶</button>
-              <button id="compare-close">Unpin</button></div>
+              <button id="compare-board-explore" hidden>Explore</button><button id="compare-close">Unpin</button></div>
             <label class="inline">Explore <select id="compare-move"></select></label>
           </div>
         </div>
@@ -279,6 +279,7 @@
           <div class="controls">
             <button id="tree-back" title="Back one move (←)">◀ Back</button>
             <button id="tree-reset" title="Starting position (Home)">Reset</button>
+            <button id="tree-board-explore" hidden>Explore</button>
             <button id="tree-games">Show these games</button>
           </div>
         </div>
@@ -423,6 +424,7 @@
             <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
             <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
             <button id="flip" title="Flip board (F)">Flip</button>
+            <button id="board-explore" hidden>Explore</button>
           </div>
           <div id="graph" class="full-game" hidden>
             <div class="bar">
@@ -561,6 +563,44 @@
     </div>
   </section>
 </main>
+<dialog id="explore" aria-labelledby="explore-title">
+  <div class="bar">
+    <h2 id="explore-title">Explore</h2>
+    <span class="spacer"></span>
+    <label class="inline"><input id="explore-live" type="checkbox" checked> Live lines</label>
+    <button id="explore-close">Close</button>
+  </div>
+  <div id="explore-layout">
+    <div>
+      <div id="explore-board" class="board" role="img"></div>
+      <div id="explore-promo" class="controls" hidden></div>
+      <div class="controls">
+        <button id="explore-reset" title="Reset to starting position (Home)">Reset</button>
+        <button id="explore-prev" aria-label="Undo move">◀</button>
+        <span id="explore-at" class="hint"></span>
+        <button id="explore-next" aria-label="Redo move">▶</button>
+        <button id="explore-flip">Flip</button>
+      </div>
+    </div>
+    <div id="explore-info">
+      <div class="bar"><strong id="explore-turn"></strong><span class="spacer"></span><strong id="explore-score"></strong></div>
+      <div id="explore-lines"></div>
+      <div class="bar" id="explore-settings">
+        <span class="hint spacer" id="explore-note" role="status"></span>
+        <select id="explore-count" aria-label="Number of Stockfish lines">
+          <option value="1">1 line</option><option value="2" selected>2 lines</option><option value="3">3 lines</option>
+        </select>
+      </div>
+      <div id="explore-path" aria-label="Explored moves"></div>
+      <form id="explore-form" class="bar">
+        <input id="explore-input" aria-label="Explore a move" placeholder="Nf3 or g1f3" autocomplete="off" maxlength="12" required>
+        <button>Play</button>
+      </form>
+      <p class="error" id="explore-error" role="alert"></p>
+      <p id="explore-context" class="hint"></p>
+    </div>
+  </div>
+</dialog>
 <dialog id="lesson" aria-labelledby="lesson-title">
   <div class="bar"><h2 id="lesson-title">Compare lines</h2><span class="spacer"></span><button id="lesson-close">Close</button></div>
   <p class="hint" id="lesson-summary"></p>
@@ -573,6 +613,7 @@
         <span id="lesson-at"></span>
         <button id="lesson-next" aria-label="Next move">▶</button>
         <button id="lesson-flip">Flip</button>
+        <button id="lesson-board-explore" hidden>Explore</button>
       </div>
     </div>
     <div>
@@ -585,7 +626,7 @@
   </div>
 </dialog>
 <dialog id="recall" aria-labelledby="recall-title">
-  <div class="bar"><h2 id="recall-title">Opening recall</h2><span class="spacer"></span><button id="recall-close">Close</button></div>
+  <div class="bar"><h2 id="recall-title">Opening recall</h2><span class="spacer"></span><button id="recall-board-explore" hidden>Explore</button><button id="recall-close">Close</button></div>
   <p id="recall-turn"></p>
   <div id="recall-board" class="board" role="img"></div>
   <form class="bar" id="recall-form">
@@ -602,7 +643,7 @@
   <p class="hint" id="recall-count"></p>
 </dialog>
 <dialog id="daily-dialog" aria-labelledby="daily-heading">
-  <div class="bar"><h2 id="daily-heading">Today’s training</h2><span class="spacer"></span><button id="daily-close">Close</button></div>
+  <div class="bar"><h2 id="daily-heading">Today’s training</h2><span class="spacer"></span><button id="daily-board-explore" hidden>Explore</button><button id="daily-close">Close</button></div>
   <p id="daily-prompt"></p>
   <div id="daily-board" class="board" role="img"></div>
   <form id="daily-form" class="bar">
@@ -626,7 +667,7 @@
       <option value="15">15s</option>
       <option value="30">30s</option>
     </select>
-    <button id="clock-drill-close">Close</button>
+    <button id="clock-drill-board-explore" hidden>Explore</button><button id="clock-drill-close">Close</button>
   </div>
   <div class="bar clock-drill-status">
     <p id="clock-drill-prompt" class="spacer"></p>
@@ -653,7 +694,7 @@
 <dialog id="endgame-drill" aria-labelledby="endgame-drill-title">
   <div class="bar">
     <h2 id="endgame-drill-title">Endgame drill</h2><span class="spacer"></span>
-    <button id="endgame-drill-close">Close</button>
+    <button id="endgame-board-explore" hidden>Explore</button><button id="endgame-drill-close">Close</button>
   </div>
   <div class="bar endgame-setup">
     <label class="inline">Start <select id="endgame-point" aria-label="Starting position"></select></label>
@@ -702,7 +743,7 @@
   <p class="hint">Endgame practice stays separate from first-try puzzle and opening recall scores.</p>
 </dialog>
 <dialog id="blind" aria-labelledby="blind-heading">
-  <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
+  <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-board-explore" hidden>Explore</button><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
   <p id="blind-prompt"></p>
   <div class="board" id="blind-board" role="img"></div>
   <form class="bar" id="blind-form">

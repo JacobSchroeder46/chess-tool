@@ -132,6 +132,9 @@ try {
   await get(".chart-nav button:last-child").press("End");
   await wait(".chart-preview", "Move 5 (White)");
   await wait(".chart-value", "139s");
+  await get(".chart-preview button").filter({ hasText: "Explore" }).click();
+  await wait("#explore-turn", "White to move · 5");
+  await click("#explore-close");
   await click(".chart-preview .primary");
   await wait("#clock-drill-prompt", "Move 5 · White to move");
   assert.equal(await get("#clock-drill-feedback").textContent(), "");
@@ -189,6 +192,15 @@ try {
 
   // Switch budget to 5s and let it time out!
   await get("#clock-drill-budget").selectOption("5");
+  await click("#clock-drill-board-explore");
+  const paused = await get("#clock-drill-timer").textContent();
+  await get("#explore-lines .pv-row").nth(1).waitFor();
+  assert.equal(await get("#clock-drill-timer").textContent(), paused);
+  assert.equal(await get("#explore-board .square").first().getAttribute("data-square"), "h1");
+  await get("#explore-board [data-square=b8]").tap();
+  await get("#explore-board [data-square=c6]").tap();
+  await wait("#explore-path", "Nc6");
+  await click("#explore-close");
   await wait("#clock-drill-feedback", "Time’s up");
   await wait("#clock-drill-feedback", "In the game:");
   await wait("#clock-drill-feedback", "Stockfish prefers");

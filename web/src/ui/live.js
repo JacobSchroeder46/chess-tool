@@ -44,9 +44,9 @@ export function livePosition(game, ply, line) {
     ucis: [...game.moves.slice(0, ply), ...(line ?? [])].map((move) => move.uci) };
 }
 
-function showLines(lines, fen) {
-  const fields = fen.split(" "), first = Number(fields[5]), black = fields[1] === "b";
-  $("pv-list").replaceChildren(...lines.map((entry, index) => {
+export function lineRows(lines, fen, { follow, arrow }) {
+  const fields = fen.split(" "), first = Number(fields[5] ?? 1), black = fields[1] === "b";
+  return lines.map((entry, index) => {
     const score = el("strong", { className: "pv-score", textContent: entry.text });
     score.dataset.side = entry.white_pct >= 50 ? "white" : "black";
     const moves = el("div", { className: "pv-moves" });
@@ -54,15 +54,19 @@ function showLines(lines, fen) {
       const half = i + Number(black), num = first + Math.floor(half / 2);
       const prefix = half % 2 === 0 ? `${num}.` : i === 0 ? `${num}…` : "";
       const button = el("button", { textContent: prefix + move.san, title: `Play through ${num}${half % 2 ? "…" : "."} ${move.san}` });
-      button.addEventListener("click", () => page.follow(entry.moves.slice(0, i + 1)));
-      button.addEventListener("mouseenter", () => page.arrow(entry.moves[0]));
-      button.addEventListener("mouseleave", () => page.arrow(null));
+      button.addEventListener("click", () => follow(entry.moves.slice(0, i + 1)));
+      button.addEventListener("mouseenter", () => arrow(entry.moves[0]));
+      button.addEventListener("mouseleave", () => arrow(null));
       moves.append(button);
     }
     const row = el("div", { className: "pv-row" }, score, moves);
     row.setAttribute("aria-label", `Line ${index + 1}`);
     return row;
-  }));
+  });
+}
+
+function showLines(lines, fen) {
+  $("pv-list").replaceChildren(...lineRows(lines, fen, page));
   $("pv-note").textContent = lines[0].moves.length ? "White’s perspective" : "Game over";
 }
 

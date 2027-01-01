@@ -3,6 +3,7 @@
 
 import { SOURCE_REPO_URL } from "../config.js";
 import { drawBoard, enableDragging } from "./board.js";
+import { closeExplore, offerExplore } from "./explore.js";
 import { core, started } from "./core.js";
 import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from "./dom.js";
 import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
@@ -16,7 +17,7 @@ import { typedMove } from "../core/legal.js";
 import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
-import { guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
+import { assistPuzzle, guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
 import { neighbor, shortcutFor } from "./shortcuts.js";
 import { renderTrends } from "./trends.js";
 
@@ -84,6 +85,7 @@ async function loadProfiles(select) {
 }
 
 async function openProfile(key) {
+  closeExplore();
   profile = key;
   localStorage.setItem("profile", key);
   const { username, lichess_username: lichess } = profiles.find((p) => p.key === key);
@@ -496,7 +498,21 @@ function renderPosition() {
 }
 
 function renderBoard() {
-  if (game.fens.length) drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal, arrow, marks: study.marks() });
+  if (!game.fens.length) { offerExplore($("board"), null); return; }
+  drawBoard($("board"), { fen: shownFen(), move: shownMove(), flipped, picked, moves: legal, arrow, marks: study.marks() });
+  const prefix = practice() ? beforePractice?.line ?? [] : [];
+  const assisted = Boolean(game.puzzle && !game.recorded && !line);
+  offerExplore($("board"), game.variant ? {
+    variant: game.variant,
+    root: prefix.at(-1)?.fen ?? game.fens[ply], path: line?.slice(prefix.length),
+    history: { fen: game.fens[0], ucis: [...game.moves.slice(0, ply), ...prefix].map((m) => m.uci) },
+    flipped, chess960: game.chess960, free: Boolean(game.puzzle && game.checked), assisted,
+    enter() {
+      if (playTimer) { stopPlaying(); loadLegal(); }
+      if (assisted) assistPuzzle();
+      if (assisted) renderBoard();
+    },
+  } : null);
 }
 
 function renderPlayers() {
@@ -524,14 +540,14 @@ function renderPlayers() {
 let legalRequest = 0;
 async function loadLegal() {
   const mine = ++legalRequest;
-  if (game.puzzle && line && !game.over) return;  // one answer at a time
+  if (game.puzzle && (line || game.checked)) return;  // further moves use Explore
   if (practice() && !practice().ownTurn) return;
   if (!game.variant || playTimer) return;
   // A puzzle has no scrubber. Accept the first move as soon as the board opens.
   if (!game.puzzle && !line) await new Promise((resolve) => setTimeout(resolve, 90));
   if (mine !== legalRequest) return;
   const moves = await core("legalMoves", shownFen(), game.variant, game.chess960).catch(() => []);
-  if (mine === legalRequest) legal = moves;
+  if (mine === legalRequest && !game?.checked) legal = moves;
 }
 
 function clickSquare(name) {
@@ -1042,7 +1058,7 @@ setUpPuzzles({
   showLast: () => show(game.moves.length),
   tryOut(move) { line = [move]; renderPosition(); },
   tried: () => line?.[0],
-  endPuzzle() { game.over = true; loadLegal(); },
+  endPuzzle(over) { game.over = over; game.checked = true; legal = []; renderBoard(); },
   batchRunning: () => batchRunning,
   /** Analyze the filtered games that have no analysis at all. The panel above the tabs follows it. */
   async analyseRest() {

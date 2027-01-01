@@ -130,6 +130,7 @@ export function summarizeGameClocks(game, run, pgn) {
       playable,
       position,
       phase: graded ? rowAfter.phase : null,
+      chess960: shown.chess960,
       cpl: graded ? rowAfter.cpl : null,
       win_drop: graded ? rowAfter.win_drop : null,
       severity: graded ? rowAfter.severity : null,

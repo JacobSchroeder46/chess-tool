@@ -100,6 +100,17 @@ try {
   await wait("#rep-departures", "0 of 1");
   await click("#rep-coverage summary");
   await capture("repertoire");
+  await click("#tree-board-explore");
+  await wait("#explore-turn", "White to move");
+  await click("#explore-close");
+  await click("#rep-here");
+  await click("#recall-board-explore");
+  await click("#explore-close");
+  await get("#recall-input").fill("d4");
+  await click("#recall-form button.primary");
+  await wait("#recall-status", "Unscored practice");
+  assert.equal(await get("#recall-count").textContent(), "");
+  await click("#recall-close");
   await click("#rep-here");
   await get("#recall-input").fill("d4");
   await click("#recall-form button.primary");

@@ -3,6 +3,7 @@
 import { legalMoves, typedMove } from "../core/legal.js";
 import { LEVELS } from "../core/practice-session.js";
 import { drawBoard, enableDragging } from "./board.js";
+import { offerExplore } from "./explore.js";
 import { core } from "./core.js";
 import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
 
@@ -221,8 +222,17 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     }).join(" ");
   }
 
+  function offerAnalysis(path, free = false) {
+    const { task, playerSide } = active;
+    offerExplore(boardEl, {
+      root: task.startFen, path, history: { fen: task.rootFen, ucis: task.prefixUcis },
+      flipped: playerSide === "black", chess960: task.chess960, free,
+    });
+  }
+
   function drawPlayBoard() {
     if (!active) return;
+    offerAnalysis(active.moves);
     const fen = currentFen();
     const move = active.moves.at(-1) ?? active.task.lastMove;
     const canMove = isOwnTurn() && !active.thinking;
@@ -315,6 +325,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     if (!review) return;
     const branch = review.data.branches[branchIndex];
     if (!branch) {
+      offerAnalysis([], true);
       drawBoard(boardEl, { fen: review.data.root, flipped: active.playerSide === "black", moves: [] });
       stepBar.hidden = true;
       return;
@@ -322,6 +333,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     review.branch = branchIndex;
     review.step = Math.max(0, Math.min(stepIndex, branch.steps.length));
     const step = branch.steps[review.step - 1] ?? null;
+    offerAnalysis(branch.steps.slice(0, review.step), true);
     drawBoard(boardEl, {
       fen: step?.fen ?? review.data.root,
       move: step ?? active.task.lastMove,
@@ -515,6 +527,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     if (!item) { close(); return; }
 
     active = null;
+    offerExplore(boardEl, null);
     review = null;
     promoEl.hidden = true;
     formEl.hidden = true;

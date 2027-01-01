@@ -296,6 +296,39 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog h2 { margin: 0; }
 dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 14px 0; }
 dialog dd { margin: 0; }
+
+/* Free play keeps the board and engine replies together, including on phones. */
+#explore { width: min(940px, 98vw); max-width: 98vw; max-height: 96dvh; padding: 14px; }
+#explore::backdrop { background: rgb(0 0 0 / .68); }
+#explore-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+#explore-board { width: min(100%, 66dvh); margin: auto; }
+#explore-board, .explorable { touch-action: none; }
+#explore .controls { margin-top: 8px; }
+#explore-at { min-width: 48px; text-align: center; }
+#explore-info { min-width: 0; }
+#explore-score { color: var(--accent); font-variant-numeric: tabular-nums; }
+#explore-lines { margin-top: 6px; }
+#explore-lines .pv-row { padding: 4px 0; }
+#explore-lines .pv-moves button { padding: 8px 6px; }
+#explore-settings { border-top: 1px solid var(--line); padding-top: 6px; }
+#explore-count { font-size: 13px; }
+#explore-path { position: relative; display: flex; gap: 4px; min-height: 35px; overflow-x: auto; scrollbar-width: thin; margin: 7px 0; }
+#explore-path:empty::before { content: "Starting position"; align-self: center; color: var(--muted); font-size: 13px; }
+#explore-path button { flex: none; padding: 6px; font-size: 14px; }
+#explore-input { flex: 1; min-width: 0; font-size: 16px; }
+#explore-error { color: var(--bad); }
+#explore-context { margin-top: 8px; }
+[id$="-explore"] { color: var(--accent); }
+@media (max-width: 700px) {
+  #explore { width: min(500px, 98vw); padding: 10px; }
+  #explore-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+  #explore-board { width: min(100%, 43dvh); }
+  #explore .controls { gap: 4px; }
+  #explore .controls button { padding: 7px 9px; }
+  :is(#recall, #daily-dialog, #blind, #endgame-drill, #clock-drill) > .bar:first-child { gap: 5px; }
+  :is(#recall, #daily-dialog, #blind, #endgame-drill, #clock-drill) > .bar:first-child button { font-size: 14px; padding: 7px; }
+  :is(#recall, #daily-dialog, #blind, #endgame-drill, #clock-drill) h2 { font-size: 16px; }
+}
 kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; font: inherit; font-size: 13px; background: var(--bg); }
 @media (hover: none) { #show-shortcuts { display: none; } } /* phones have no keyboard */
 

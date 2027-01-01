@@ -5,6 +5,7 @@ import { core } from "./core.js";
 import { noteDailyAttempt } from "./puzzles.js";
 import { openLesson } from "./lesson.js";
 import { setupWeekly } from "./weekly.js";
+import { offerExplore } from "./explore.js";
 
 const names = { test: "Delayed test", review: "Saved review", retry: "Puzzle review", opening: "Opening recall", puzzle: "New puzzle" };
 const ratio = (n, total) => total ? n + "/" + total : "—";
@@ -90,6 +91,16 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
 
   function draw(d) {
     drawBoard($("daily-board"), { fen: d.fen, flipped: d.color === "black", picked: d.picked, move: d.move, moves: d.legal });
+    offerExplore($("daily-board"), {
+      root: d.root, path: d.move ? [d.move] : [], flipped: d.color === "black", chess960: d.chess960,
+      free: d.answered, busy: d.busy && !d.answered, assisted: !d.busy && !d.round && !d.assisted,
+      enter() {
+        if (d.busy || d.round || d.assisted) return;
+        d.assisted = true;
+        $("daily-prompt").textContent += " · Unscored practice";
+        draw(d);
+      },
+    });
   }
   async function begin(round = null) {
     const key = profile(), mine = ++openingId;
@@ -105,7 +116,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
       }
       stopPlaying();
       const color = task.fen.split(" ")[1] === "w" ? "white" : "black";
-      drill = { ...task, round, color, profile: key, legal: legalMoves(task.fen, "chess", task.chess960), at: performance.now() };
+      drill = { ...task, root: task.fen, round, color, profile: key, legal: legalMoves(task.fen, "chess", task.chess960), at: performance.now() };
       $("daily-heading").textContent = round ? `Replay · ${round.index + 1} of ${round.tasks.length}` : names[task.type];
       if (round) $("daily-tally").textContent = "Practice only · Your scores and review schedule stay unchanged.";
       $("daily-prompt").textContent = capital(color) + " to move · " +
@@ -126,14 +137,16 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
     const d = drill;
     if (!d || d.busy) return;
     d.busy = true;
+    draw(d);
     $("daily-form").hidden = true;
     feedback.textContent = "Checking…";
     let result;
     try {
-      result = await core("answerDaily", d.profile, d.id, move?.uci ?? null, Math.round(performance.now() - d.at));
+      result = await core("answerDaily", d.profile, d.id, move?.uci ?? null, Math.round(performance.now() - d.at), d.assisted);
     } catch (error) {
       if (drill === d) {
         d.busy = false;
+        draw(d);
         feedback.textContent = error.message;
         $("daily-form").hidden = false;
       }
@@ -158,6 +171,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
     d.fen = d.move?.fen ?? d.fen;
     d.picked = null;
     d.legal = [];
+    d.answered = true;
     draw(d);
     feedback.dataset.correct = String(result.correct);
     feedback.textContent = text.join("\n");
@@ -176,7 +190,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
     $("daily-next").disabled = true;
     await refresh();
     if (drill !== d) return;
-    $("daily-next").textContent = plan.next ? "Next" : "Finish";
+    $("daily-next").textContent = plan.next && !d.assisted ? "Next" : "Finish";
     $("daily-next").disabled = false;
   }
 
@@ -212,7 +226,7 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
   $("daily-details").ontoggle = () => { if ($("daily-details").open) report().catch(showError); };
   $("daily-next").onclick = guard(() => {
     const r = drill?.round;
-    return (r ? r.index < r.tasks.length : plan.next) ? begin(r) : dialog.close();
+    return (r ? r.index < r.tasks.length : plan.next && !drill.assisted) ? begin(r) : dialog.close();
   });
   start.onclick = guard(() => begin());
   goal.onchange = guard(() => { localStorage.setItem(setting(profile()), goal.value); return refresh(); });

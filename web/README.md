@@ -68,6 +68,17 @@ repetition, trends, and backups. Only here:
   the drill to save its moves and schedule another try. Practice attempts
   have a separate save button. The recorded game stays unchanged.
 - A graph of the evaluation and both clocks under the board. Click or drag to jump.
+- **Explore** opens a temporary copy of the current board. Play either side by
+  dragging, tapping squares or entering a move. On completed exercises and
+  comparison boards you can also start by moving a piece directly. Toggle
+  **Live lines** for one to three Stockfish suggestions in chess and Chess960.
+  Select a move in a suggestion to play through it. **Reset** returns to the
+  exercise start or the position where you began the variation. Undo and redo
+  also work with the arrow keys. Close to discard the branch.
+- **Explore unscored** before answering makes that puzzle, daily exercise or
+  opening recall attempt practice only. A timed drill pauses during exploration
+  and an assisted answer is excluded from the session score. Blind reviews
+  remain self-rated and record when analysis was used before answering.
 - Play From Here: practice against Stockfish from the position on the board, at about
   1350, 1600, 1900 or 2200 Elo (its own estimate) or at full strength. Queued analyses
   wait meanwhile, and the archived game stays as it is.
@@ -345,7 +356,10 @@ filter and verifies that the report refreshes. For the WebKit version, run
 `node scripts/check-navigation.mjs --webkit`. The local test gives the
 worker a distinct entry URL to catch accidental imports of its startup code
 by the opening book. Add `--live` to check normal navigation on the public
-site in a fresh browser profile.
+site in a fresh browser profile. The puzzle and clock checks also accept
+`--live` to exercise Explore on the deployed site. Run
+`node scripts/check-puzzles.mjs --webkit` to check repeated Stockfish
+starts, free play, reset and returning to the original drill in WebKit.
 
 ## Publishing
 
@@ -394,3 +408,6 @@ export a backup before and import it after.
 Stockfish is always the lite single-threaded build for now. The headers already make
 the page cross-origin isolated on Cloudflare, which the multi-threaded build needs;
 `engine.js` says what to change to add it.
+Preview uses the same immutable cache policy for hashed assets and the
+versioned engine as the public site. WebKit can block a revalidated worker
+on its second start under the cross-origin embedder policy.
