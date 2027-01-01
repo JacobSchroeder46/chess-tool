@@ -35,14 +35,22 @@ async function playBeyond(color) {
   const recall = await get("#recall-count").textContent();
   await get("#recall-level").selectOption("1350");
   await click("#recall-begin");
+  let played = 0;
   for (let n = 1; n <= 3; n++) {
-    await wait("#recall-status", color + " to move · " + n + " of 3");
+    const prompt = color + " to move · " + n + " of 3";
+    const status = get("#recall-status");
+    await status.filter({ hasText: prompt }).or(status.filter({ hasText: "Saved" })).waitFor();
+    if ((await status.innerText()).includes("Saved")) {
+      assert.match(await status.innerText(), /Checkmate|Stalemate|Draw/);
+      break;
+    }
     assert(await get("#recall-reveal").isHidden());
     const board = Chess.default();
     const line = await get("#recall-turn").innerText();
     for (const san of line.replace(/\d+\./g, "").split(" ")) board.play(parseSan(board, san));
     const legal = legalMoves(makeFen(board.toSetup()));
-    const move = legal.find((m) => m.san === "d4") ?? legal.find((m) => m.san.includes("x")) ?? legal[0];
+    const move = legal.find((m) => m.san === "d4") ??
+      legal.find((m) => !legalMoves(m.fen).some((reply) => reply.san.endsWith("#"))) ?? legal[0];
     if (n === 1) {
       await click("#recall-board [data-square=" + move.from + "]");
       await click("#recall-board [data-square=" + move.to + "]");
@@ -50,12 +58,15 @@ async function playBeyond(color) {
       await get("#recall-input").fill(move.san);
       await click("#recall-form button.primary");
     }
+    played++;
   }
   await wait("#recall-status", "Saved");
   assert.equal(await get("#recall-count").textContent(), recall);
-  assert.equal(await get("#recall-checks .bar").count(), 3);
+  assert(played > 0);
+  assert.equal(await get("#recall-checks .bar").count(), played);
   assert(await get("#recall").evaluate((el) => el.scrollWidth <= el.clientWidth));
   await capture("beyond-" + color);
+  return played;
 }
 
 try {
@@ -112,7 +123,7 @@ try {
   await wait("#recall-count", "1 of 2");
   await click("#recall-actions .primary");
   await wait("#recall-status", "d6");
-  await playBeyond("White");
+  const whiteMoves = await playBeyond("White");
   await click("#recall-checks .bar:first-child button:first-child");
   await wait("#tree-path", "d4");
   await click("#tree-back");
@@ -137,12 +148,12 @@ try {
   await click("#browse-repertoire");
   await wait("#rep-stats", "2/3 recalled");
   await wait("#rep-choices", "Build a pawn center");
-  await wait("#rep-follow-title", "3 moves");
+  await wait("#rep-follow-title", whiteMoves + " move");
   await click("#rep-follow-title");
   await wait("#rep-later", "No later games");
   await click("#rep-rounds summary");
   await wait("#rep-rounds", "cp loss");
-  assert.equal(await get("#rep-rounds .bar").count(), 3);
+  assert.equal(await get("#rep-rounds .bar").count(), whiteMoves);
   // A game played after training, with the same first post-recall decision.
   const later = pgn.replace("2026.04.05", new Date(Date.now() + 86400000).toISOString().slice(0, 10).replaceAll("-", "."))
     .replace("23400", "23401").replace("Rival", "NextOpponent");
@@ -174,17 +185,17 @@ try {
   await wait("#recall-status", "c5");
   await capture("recall");
   await click("#recall-actions .primary");
-  await playBeyond("Black");
+  const blackMoves = await playBeyond("Black");
   await click("#recall-close");
   await wait("#rep-stats", "0/1 recalled");
-  await wait("#rep-follow-title", "3 moves");
+  await wait("#rep-follow-title", blackMoves + " move");
   await click("#rep-train");
   await click("#recall-reveal");
   await click("#recall-actions .primary");
   await click("#recall-begin");
   await page.keyboard.press("Escape");
   await wait("#rep-stats", "0/2 recalled");
-  await wait("#rep-follow-title", "3 moves");
+  await wait("#rep-follow-title", blackMoves + " move");
   assert.deepEqual(errors, []);
   console.log("Repertoire browser checks passed.");
 } catch (error) {
