@@ -8,6 +8,9 @@ import { parsePosition, positionFen, positionKey } from "./position.js";
 import { opponentOf } from "./filters.js";
 import { expandLine } from "./studies.js";
 import { legalMoves } from "./legal.js";
+import { LEVELS } from "./practice-session.js";
+
+export const PLAY_DECISIONS = 3;
 
 const invalid = () => { throw new Error("Invalid opening position, move or training history."); };
 const timestamp = (n) => Number.isSafeInteger(n) && n > 0 && n < 8.64e15;
@@ -22,6 +25,25 @@ function route(root, path) {
   return { root: start, path, moves, fen, key: positionKey(fen), color: colorAt(fen) };
 }
 
+// A continuation begins with the prepared move and an opponent reply.
+// The first graded decision is always ply 3, including when playing Black.
+function cleanPlay({ at, path, grades, level, root, prefix }, position, attempt, updated) {
+  if (!timestamp(at) || at < attempt || at > updated || !LEVELS.includes(level)
+      || typeof path !== "string" || path.length > 60 || !Array.isArray(grades)
+      || grades.length < 1 || grades.length > PLAY_DECISIONS) invalid();
+  const origin = root === undefined && prefix === undefined ? position : route(root, prefix);
+  if (origin.key !== position.key) invalid();
+  const moves = expandLine(origin.fen, path, false);
+  if (![2 * grades.length + 1, 2 * grades.length + 2].includes(moves.length)) invalid();
+  const checks = grades.map(({ best, loss, depth }, i) => {
+    const legal = legalMoves(moves[2 * i + 1].fen);
+    if (!legal.some((m) => m.uci === best) || !Number.isInteger(loss) || loss < 0 || loss > 2000 ||
+        !Number.isInteger(depth) || depth < 1 || depth > 30) invalid();
+    return { best, loss, depth };
+  });
+  return { at, path, level, grades: checks, root: origin.root, prefix: origin.path };
+}
+
 export function cleanRepertoire({ root, path, choices, attempts, updated }) {
   const pos = route(root, path);
   if (!timestamp(updated) || !Array.isArray(choices) || !choices.length || !Array.isArray(attempts)) invalid();
@@ -33,13 +55,54 @@ export function cleanRepertoire({ root, path, choices, attempts, updated }) {
     return { uci, plan };
   });
   let last = 0;
-  const history = attempts.map(({ at, answer, hit }) => {
+  const history = attempts.map(({ at, answer, hit, play }) => {
     if (!timestamp(at) || at <= last || at > updated || typeof hit !== "boolean"
         || !(legal.has(answer) || (answer === null && !hit))) invalid();
     last = at;
-    return { at, answer, hit };
+    const item = { at, answer, hit };
+    if (play !== undefined) item.play = cleanPlay(play, pos, at, updated);
+    return item;
   });
   return { root: pos.root, path, key: pos.key, color: pos.color, updated, choices: answers, attempts: history };
+}
+
+export function playHistory(rows) {
+  return rows.flatMap((row) => row.attempts.filter((a) => a.play).map(({ play }) => ({ row, ...play })))
+    .sort((a, b) => b.at - a.at);
+}
+
+// Only count a decision if the game began after that position was trained.
+// The latest prior practice is the comparison, even if more practice came later.
+export async function laterDecisions(archive, profile, color, params) {
+  const sessions = playHistory(await repertoireList(archive, profile, color));
+  if (!sessions.length) return [];
+  const trained = new Map();
+  for (const { row, path, at, grades } of sessions) {
+    const moves = expandLine(row.key, path, false);
+    grades.forEach(({ loss }, i) => {
+      const fen = moves[2 * i + 1].fen, key = parsePosition(fen);
+      if (!trained.has(key)) trained.set(key, { legal: new Map(legalMoves(fen).map((m) => [parsePosition(m.fen), m.san])), tries: [] });
+      trained.get(key).tries.push({ at, loss, played: moves[2 * i + 2].san });
+    });
+  }
+  const [games, lines] = await Promise.all([archive.find(profile, { ...params, color }), archive.lines(profile)]);
+  const decisions = [];
+  for (const game of games) {
+    const line = lines.get(game.id);
+    if (!line || !game.start_time || game.rules !== "chess") continue;
+    const seen = new Set();
+    for (let ply = 0; ply + 1 < line.zobrist.length; ply++) {
+      const key = line.zobrist[ply], position = trained.get(key);
+      if (!position || seen.has(key)) continue;
+      const prior = position.tries.find((t) => t.at < game.start_time * 1000);
+      const san = position.legal.get(line.zobrist[ply + 1]);
+      if (!prior || !san) continue;
+      seen.add(key);
+      decisions.push({ gameId: game.id, ply, san, date: game.start_time, opponent: opponentOf(game),
+        loss: line.cpl?.[ply + 1] ?? null, prior });
+    }
+  }
+  return decisions.sort((a, b) => b.date - a.date);
 }
 
 export function dueAt({ attempts }) {
@@ -137,6 +200,14 @@ export async function editRepertoire(archive, profile, action) {
         if (action.updated !== old.updated) throw new Error("Your repertoire changed. Reopen the drill.");
         result = { at: updated, answer: edit.uci, hit: Boolean(found) };
         record.attempts.push(result);
+      } else if (kind === "play" && old) {
+        const attempt = record.attempts.at(-1);
+        if (!attempt || attempt.play || old.updated !== action.updated || attempt.at !== action.updated) {
+          throw new Error("This recall attempt has changed. Reopen the drill.");
+        }
+        const first = action.play?.path?.split(" ")[0];
+        if (!record.choices.some((c) => c.uci === first) || (attempt.hit && attempt.answer !== first)) invalid();
+        attempt.play = { ...action.play, at: updated };
       } else invalid();
       store.put({ ...cleanRepertoire({ ...record, updated }), profile });
     }

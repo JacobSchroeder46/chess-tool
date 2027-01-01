@@ -13,6 +13,7 @@ let thinking = false, hinting = false, problem = "", hint = "", paused = false;
 let request = 0; // answers to older ones are dropped
 
 export const practice = () => session;
+export const practiceInProgress = () => starting || Boolean(session);
 
 export function setUpPractice(parts) {
   page = parts;

@@ -9,7 +9,7 @@ import { legalMoves } from "./legal.js";
 import { LiveAnalysis } from "./live.js";
 import { reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
-import { editRepertoire, repertoireList, repertoireReport } from "./repertoire.js";
+import { editRepertoire, laterDecisions, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
 import { editTraining, trainingData } from "./training.js";
@@ -110,6 +110,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),
       repertoire: (profile, color) => repertoireList(archive, profile, color),
       repertoireReport: (profile, color, params) => repertoireReport(archive, profile, color, params),
+      laterDecisions: (profile, color, params) => laterDecisions(archive, profile, color, params),
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),

@@ -4,6 +4,7 @@ import { expandLine } from "../core/studies.js";
 import { legalMoves, typedMove } from "../core/legal.js";
 import { drawBoard, enableDragging } from "./board.js";
 import { core } from "./core.js";
+import { setupContinuation } from "./continuation.js";
 import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
 
 const pathOf = (path) => path.map((m) => m.uci ?? m.from + m.to).join(" ");
@@ -19,6 +20,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   const route = (s) => ({ root: s.root, path: pathOf(s.path), color: s.color });
   const edit = (s, action) => core("editRepertoire", s.profile, { ...route(s), ...action });
   const tell = (text) => { $("rep-message").textContent = text; };
+  const continuation = setupContinuation({ snapshot, filters, openGame, goTo, draw, nextAction, textLine, btn });
 
   function leave() {
     version++;
@@ -28,6 +30,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("rep-list").replaceChildren();
     $("rep-choices").replaceChildren();
     $("rep-departures").replaceChildren();
+    continuation.clearHistory();
     $("rep-form").reset();
   }
 
@@ -115,7 +118,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     const s = snapshot(), mine = version, uci = $("rep-move").value;
     if (!uci) return;
     if (kind === "remove" && !confirm(here.choices.length === 1
-      ? "Remove the last move and this position’s recall history?" : "Remove this prepared move and its plan?")) return;
+      ? "Remove the last move and this position’s recall and Stockfish practice history?" : "Remove this prepared move and its plan?")) return;
     await edit(s, { kind, uci, plan: $("rep-plan").value.trim() });
     if (mine !== version) return;
     await render();
@@ -183,6 +186,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("rep-train").disabled = $("rep-export").disabled = !rows.length;
     $("rep-train").textContent = due ? `Train (${due})` : "Practice";
     editor(s);
+    continuation.history(rows);
     if (pendingChoice?.key === here?.key && pendingChoice?.profile === s.profile) {
       $("rep-edit").open = true;
       selectMove(pendingChoice.uci);
@@ -211,6 +215,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     drawBoard($("recall-board"), { fen, flipped: color === "black", picked, moves: legal, move });
   }
   function ask(row, root = row.root, path = movesOf(row), prompt = "") {
+    continuation.reset();
     const fen = path.at(-1)?.fen ?? root;
     Object.assign(session, { row, root, path, fen, move: path.at(-1), legal: legalMoves(fen), picked: null, busy: false });
     $("recall-turn").textContent = capital(row.color) + " to move · " + textLine(path);
@@ -231,6 +236,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   $("rep-here").onclick = () => start(here);
   $("recall-close").onclick = () => $("recall").close();
   $("recall").onclose = () => {
+    continuation.reset();
     session = null;
     if (!$("tree-repertoire").hidden && snapshot().tree) render().catch(showError);
   };
@@ -261,6 +267,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       $("recall-status").textContent = reply ? `Your opponents played ${reply.move.san} here. Prepare a response to extend your line.`
         : "End of your prepared line.";
       $("recall-actions").replaceChildren();
+      continuation.offer(d, path);
       action("Extend line", explore);
       nextAction(d);
     } finally { d.loading = false; }
@@ -275,12 +282,14 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   async function answer(uci) {
     const d = session;
     if (!d || d.busy) return;
+    if (continuation.active()) return continuation.move(d, uci);
     d.busy = true;
     const { row } = d;
     try {
       const { result } = await core("editRepertoire", d.profile, { kind: "answer", color: d.color,
         root: row.root, path: row.path, updated: row.updated, uci });
       if (session !== d) return;
+      d.attempt = result.at;
       d.visited.add(row.key);
       d.hits += Number(result.hit);
       $("recall-count").textContent = `${d.hits} of ${d.visited.size} recalled on the first try`;

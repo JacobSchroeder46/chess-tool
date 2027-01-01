@@ -2,6 +2,10 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { Chess } from "chessops/chess";
+import { parseSan } from "chessops/san";
+import { makeFen } from "chessops/fen";
+import { legalMoves } from "../src/core/legal.js";
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 45180 } });
 const errors = [];
@@ -25,6 +29,33 @@ async function create() {
 async function download(selector) {
   const [file] = await Promise.all([page.waitForEvent("download"), click(selector)]);
   return file.path();
+}
+
+async function playBeyond(color) {
+  const recall = await get("#recall-count").textContent();
+  await get("#recall-level").selectOption("1350");
+  await click("#recall-begin");
+  for (let n = 1; n <= 3; n++) {
+    await wait("#recall-status", color + " to move · " + n + " of 3");
+    assert(await get("#recall-reveal").isHidden());
+    const board = Chess.default();
+    const line = await get("#recall-turn").innerText();
+    for (const san of line.replace(/\d+\./g, "").split(" ")) board.play(parseSan(board, san));
+    const legal = legalMoves(makeFen(board.toSetup()));
+    const move = legal.find((m) => m.san === "d4") ?? legal.find((m) => m.san.includes("x")) ?? legal[0];
+    if (n === 1) {
+      await click("#recall-board [data-square=" + move.from + "]");
+      await click("#recall-board [data-square=" + move.to + "]");
+    } else {
+      await get("#recall-input").fill(move.san);
+      await click("#recall-form button.primary");
+    }
+  }
+  await wait("#recall-status", "Saved");
+  assert.equal(await get("#recall-count").textContent(), recall);
+  assert.equal(await get("#recall-checks .bar").count(), 3);
+  assert(await get("#recall").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await capture("beyond-" + color);
 }
 
 try {
@@ -81,7 +112,10 @@ try {
   await wait("#recall-count", "1 of 2");
   await click("#recall-actions .primary");
   await wait("#recall-status", "d6");
-  await get("#recall-actions button").filter({ hasText: "Extend line" }).click();
+  await playBeyond("White");
+  await click("#recall-checks .bar:first-child button:first-child");
+  await wait("#tree-path", "d4");
+  await click("#tree-back");
   await wait("#tree-path", "d6");
   await wait("#rep-stats", "2/3 recalled");
   await click("#browse-style");
@@ -103,6 +137,25 @@ try {
   await click("#browse-repertoire");
   await wait("#rep-stats", "2/3 recalled");
   await wait("#rep-choices", "Build a pawn center");
+  await wait("#rep-follow-title", "3 moves");
+  await click("#rep-follow-title");
+  await wait("#rep-later", "No later games");
+  await click("#rep-rounds summary");
+  await wait("#rep-rounds", "cp loss");
+  assert.equal(await get("#rep-rounds .bar").count(), 3);
+  // A game played after training, with the same first post-recall decision.
+  const later = pgn.replace("2026.04.05", new Date(Date.now() + 86400000).toISOString().slice(0, 10).replaceAll("-", "."))
+    .replace("23400", "23401").replace("Rival", "NextOpponent");
+  await click("#show-import");
+  await page.setInputFiles("#pgn-form input[type=file]", { name: "later.pgn", mimeType: "text/plain", buffer: Buffer.from(later) });
+  await click("#pgn-form button");
+  await wait("#rep-later", "NextOpponent");
+  await wait("#rep-later", "ungraded");
+  await click("#rep-later button");
+  await get("#scrub").waitFor();
+  assert.equal(await get("#scrub").inputValue(), "4");
+  await click("#tab-openings");
+  await wait("#rep-stats", "2/3 recalled");
   await click("#as-black");
   await wait("#rep-heading", "Black");
   assert(await get("#rep-train").isDisabled());
@@ -120,12 +173,22 @@ try {
   await click("#recall-reveal");
   await wait("#recall-status", "c5");
   await capture("recall");
+  await click("#recall-actions .primary");
+  await playBeyond("Black");
   await click("#recall-close");
   await wait("#rep-stats", "0/1 recalled");
+  await wait("#rep-follow-title", "3 moves");
+  await click("#rep-train");
+  await click("#recall-reveal");
+  await click("#recall-actions .primary");
+  await click("#recall-begin");
+  await page.keyboard.press("Escape");
+  await wait("#rep-stats", "0/2 recalled");
+  await wait("#rep-follow-title", "3 moves");
   assert.deepEqual(errors, []);
   console.log("Repertoire browser checks passed.");
 } catch (error) {
-  console.error(errors, await get("#message").textContent());
+  console.error(errors, await get("#message").textContent(), await get("#recall-status").textContent());
   await capture("rep-error");
   throw error;
 } finally {

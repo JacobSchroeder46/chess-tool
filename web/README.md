@@ -40,6 +40,24 @@ repetition, trends, and backups. Only here:
   With no recorded examples it samples the prepared replies equally.
   Misses and reveals return after ten minutes. Consecutive hits schedule
   reviews after 1, 3, 7, 14 and then 30 days.
+- In **Openings → Repertoire → Train**, follow **Play the reply** until the
+  prepared line ends. Select a Stockfish strength and choose **Play 3 moves**.
+  If a reply from your games is already on the board, you move first.
+  Otherwise Stockfish replies to the prepared move. Background analysis
+  pauses during play. Closing early keeps the recall result and discards
+  unfinished play. A game that ends early saves any graded decisions.
+- **Beyond the repertoire** records completed rounds separately from recall.
+  A second search at unrestricted strength checks your decisions at up to
+  depth 13. The displayed depth is the lower search depth before and after
+  your move. Select your move or the engine alternative to explore that
+  branch and optionally save it. Your plans and recall schedule stay intact.
+  The opponent setting affects replies only. Lower centipawn loss is better.
+- Open **Beyond the repertoire** to see later games that reached the same
+  positions. The comparison uses the latest practice before each recorded
+  game start, the chosen side and current game filters. Each position counts
+  once per game. Games with unknown starts are excluded. Unanalyzed moves
+  are listed separately from the paired averages. Search depths may differ,
+  so a change in average loss alone cannot establish a training effect.
 - **Compare with my games** uses the active game filters and your current
   repertoire. It counts the first departure per game, including historical
   games, and shows up to 12 recurring or recent examples. Use **Review** to
@@ -87,7 +105,8 @@ site data, moving to another device or changing the site address. Store
 original PGN files separately. On the new device create the matching profile,
 sync or import the games, then import the JSON. Older backups still work.
 Repertoire choices, plans and recall history restore independently of the
-games. A newer repertoire record takes precedence for the same position.
+games. Completed Stockfish rounds travel with their recall attempts. A newer
+repertoire record takes precedence for the same position.
 Puzzle sets and personal labels merge by latest edit. A saved position becomes
 playable when a matching analyzed puzzle is available under the current filters.
 Analyses require matching game revisions. Reviews from changed revisions

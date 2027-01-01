@@ -153,7 +153,7 @@ async function renderPanel() {
   if (!tree) return;
   const mine = ++panelRequest;
   core("cancelSuggestions").catch(() => {});
-  core("stopLive").catch(() => {});
+  if (!$("recall").open) core("stopLive").catch(() => {});
   for (const key of ["book", "style", "games", "engine", "repertoire"]) {
     $("browse-" + key).setAttribute("aria-pressed", String(mode === key));
     $("tree-" + (key === "games" ? "personal" : key)).hidden = mode !== key;

@@ -434,7 +434,14 @@ header button, header select, #library-bar button { font-size: 14px; }
 .rep-choice .spacer { min-width: 100px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rep-play { font-weight: 650; background: var(--selected); border: 0; color: var(--accent); }
 #rep-list { max-height: 280px; overflow: auto; }
-#tree #rep-coverage summary { font-size: 14px; color: var(--accent); cursor: pointer; }
+#tree #rep-coverage summary, #tree #rep-follow summary { font-size: 14px; color: var(--accent); cursor: pointer; }
+#rep-later, #rep-rounds, #recall-checks { font-size: 14px; overflow-wrap: anywhere; }
+#rep-later > p, #rep-rounds > p { margin: 8px 0; }
+#rep-rounds > details { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+#rep-rounds summary { cursor: pointer; }
+#recall-play { margin-top: 10px; }
+#recall-checks .bar, #rep-rounds .bar { gap: 6px; margin: 6px 0; }
+#recall-checks button, #rep-rounds button { padding: 5px 8px; font-size: 14px; }
 #rep-departures > p { margin-bottom: 10px; }
 .rep-item { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px; white-space: normal; text-align: left; border: 0; border-radius: 0; }
 .rep-item + .rep-item { border-top: 1px solid var(--line); }

@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 import { INITIAL_FEN } from "chessops/fen";
 import { parsePgn } from "chessops/pgn";
-import { chooseReply, dueAt, repertoirePgn } from "../src/core/repertoire.js";
+import { chooseReply, dueAt, playHistory, repertoirePgn } from "../src/core/repertoire.js";
+import { gradeGame } from "../src/core/quality.js";
+import { readBoards } from "../src/core/pgn.js";
 import { legalMoves } from "../src/core/legal.js";
 import { positionKey } from "../src/core/position.js";
 import { expandLine } from "../src/core/studies.js";
@@ -129,4 +131,99 @@ it("compares games with all saved choices and counts only the first deviation pe
   expect(await compare()).toMatchObject({ reached: 3, outside: 1, examples: [{ san: "Nf3", count: 1, ply: 2 }] });
   await save("g1f3", "e2e4 c7c5");
   expect(await compare()).toEqual({ reached: 3, outside: 0, examples: [] });
+});
+
+const sample = {
+  path: "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6", level: "1600",
+  grades: [{ best: "g1f3", depth: 13, loss: 0 }, { best: "d2d4", depth: 13, loss: 0 },
+    { best: "d1d4", depth: 12, loss: 45 }],
+};
+
+it("keeps continuation grades separate from recall and restores them without games", async () => {
+  const { edit, list, core } = await fixture();
+  await edit({ uci: "e2e4" });
+  const { result } = await edit({ kind: "answer", updated: (await list())[0].updated, uci: null });
+  const action = { kind: "play", updated: result.at, play: sample };
+  await edit(action);
+  await expect(edit(action)).rejects.toThrow("changed");
+  const [row] = await list();
+  expect(row.due).toBe(result.at + 600000);
+  expect(row.attempts).toMatchObject([{ hit: false, answer: null, play: sample }]);
+  const data = await core("exportUserData", "tester");
+  const copy = await fixture();
+  await copy.core("importUserData", "tester", data);
+  expect(playHistory(await copy.list())).toEqual(playHistory(await list()));
+  expect(await copy.list("black")).toEqual([]);
+  await copy.core("createProfile", "Other");
+  expect(await copy.core("repertoire", "other", "white")).toEqual([]);
+});
+
+it("rejects damaged lines and stale continuations without losing first attempts", async () => {
+  const { edit, list, core } = await fixture();
+  await edit({ uci: "e2e4" });
+  await edit({ uci: "d2d4" });
+  const { result } = await edit({ kind: "answer", updated: (await list())[0].updated, uci: "e2e4" });
+  const save = (play) => edit({ kind: "play", updated: result.at, play });
+  for (const change of [{ level: "unknown" }, { grades: [] }, { path: "e2e4 c7c5 g1f3" },
+    { path: sample.path.replace("e2e4", "d2d4") }, { path: sample.path.replace("c7c5", "c7c4") },
+    { grades: sample.grades.map((g) => ({ ...g, best: "e2e5" })) }]) {
+    await expect(save({ ...sample, ...change })).rejects.toThrow();
+  }
+  const file = await core("exportUserData", "tester");
+  file.repertoire[0].attempts[0].play = { ...sample, at: result.at, grades: sample.grades.map((g) => ({ ...g, loss: -1 })) };
+  await expect(core("importUserData", "tester", file)).rejects.toThrow("Invalid opening");
+  await edit({ uci: "e2e4", plan: "Changed during play" });
+  await expect(save(sample)).rejects.toThrow("changed");
+  expect((await list())[0].attempts).toEqual([result]);
+});
+
+it("stores a short Black continuation ending immediately on the player's checkmate", async () => {
+  const { edit, list } = await fixture();
+  const start = { path: "f2f3", color: "black", uci: "e7e5" };
+  await edit(start);
+  const { result } = await edit({ ...start, kind: "answer", updated: (await list("black"))[0].updated });
+  const play = { path: "e7e5 g2g4 d8h4", level: "max", grades: [{ best: "d8h4", loss: 0, depth: 8 }] };
+  await edit({ ...start, kind: "play", updated: result.at, play });
+  expect(playHistory(await list("black"))).toMatchObject([play]);
+});
+
+it("restores the route actually played when the prepared position was reached by transposition", async () => {
+  const { edit, list } = await fixture();
+  const path = "g1f3 d7d5 d2d4 g8f6", prefix = "d2d4 g8f6 g1f3 d7d5";
+  await edit({ path, uci: "c2c4" });
+  const { result } = await edit({ kind: "answer", path, uci: "c2c4", updated: (await list())[0].updated });
+  const play = { root: INITIAL_FEN, prefix, path: "c2c4 e7e6 b1c3 c7c5", level: "1900",
+    grades: [{ best: "b1c3", loss: 0, depth: 13 }] };
+  const save = (p) => edit({ kind: "play", updated: result.at, path, play: p });
+  await expect(save({ ...play, prefix: "" })).rejects.toThrow();
+  await save(play);
+  expect(playHistory(await list())).toMatchObject([{ prefix, row: { path } }]);
+});
+
+it("matches only later decisions, comparing against the latest preceding practice and retaining ungraded games", async () => {
+  const { core, imported, service: { archive } } = await setUp();
+  const moves = "1. e4 c5 2. Nc3 Nc6 3. Nb1 Nb8 4. Nf3 d6";
+  const files = ["2026-01-01", "2026-01-10", "2026-01-12"].map((date, i) =>
+    chesscomRecord(i + 1, date + "T12:00:00Z", { moves, black: "Rival" + i }).pgn);
+  await imported("importPgn", "Tester", new Blob([files.join("\n\n")]));
+  const game = (await archive.games("tester")).find((g) => g.black === "Rival1");
+  const { boards, ucis } = readBoards(files[1]);
+  const rows = gradeGame(boards, ucis, boards.map((_, i) =>
+    ({ cp: i === 3 ? -55 : 0, mate: null, best: null, line: null })));
+  await archive.saveAnalysis("tester", game.id, game.pgn_sha256, { engine: "fixture", depth: 12, capped: 0, rows });
+  const file = await core("exportUserData", "tester");
+  const attempts = [5, 8, 11].map((day) => {
+    const at = Date.UTC(2026, 0, day);
+    return { at, answer: "e2e4", hit: true, play: { ...sample, at: at + 5000,
+      path: "e2e4 c7c5 g1f3 d7d6", grades: [{ best: "b1c3", loss: day, depth: 13 }] } };
+  });
+  file.repertoire = [{ ...route, choices: [{ uci: "e2e4", plan: "" }], updated: Date.UTC(2026, 0, 12), attempts }];
+  await core("importUserData", "tester", file);
+  const report = (filter = {}) => core("laterDecisions", "tester", "white", filter);
+  expect(await report()).toMatchObject([
+    { opponent: "Rival2", ply: 2, san: "Nc3", loss: null, prior: { played: "Nf3", loss: 11 } },
+    { opponent: "Rival1", ply: 2, san: "Nc3", loss: 55, prior: { played: "Nf3", loss: 8 } },
+  ]);
+  expect(await report({ last_games: 1 })).toHaveLength(1);
+  expect(await core("laterDecisions", "tester", "black", {})).toEqual([]);
 });
