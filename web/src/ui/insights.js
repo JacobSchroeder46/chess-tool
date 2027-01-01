@@ -2,6 +2,7 @@
 
 import { $, capital, cells, el, focus, heading, hint, percent, rateBar, resultBar, resultLegend, table, tiles } from "./dom.js";
 import { renderTimeManagement } from "./clock.js";
+import { renderEndgamePacks } from "./endgames.js";
 
 const ENDGAME_NAMES = {
   "K+P": "Pawn endgames", "R+P": "Rook endgames", opposite_colored_bishops: "Opposite-colored bishops",
@@ -11,7 +12,7 @@ const LISTED = 8; // openings to play and to avoid
 const number = (value) => (value === null ? "–" : String(Math.round(value)));
 
 /** showOpening({opening, color}) lists the games of an opening. */
-export function renderInsights(data, showOpening, recommend, clock = null) {
+export function renderInsights(data, showOpening, recommend, clock = null, endgame = null) {
   const { summary: s, openings, phases, endgames } = data;
   if (!s.games) return $("insights").replaceChildren(hint("No finished games match these filters."));
   const parts = [
@@ -54,6 +55,7 @@ export function renderInsights(data, showOpening, recommend, clock = null) {
         e.winning ? rateBar(e.conversion, 100, percent(e.conversion)) : "–")))));
     parts.push(hint("Ahead means at least +2.00 for Stockfish, or 2 pawns of material in games that aren't analyzed. "
       + "A game can count in more than one row."));
+    if (endgame) parts.push(renderEndgamePacks(endgame.data, endgame));
   } else {
     parts.push(hint("No indexed game that matches reached one of these endgames."));
   }

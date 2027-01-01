@@ -7,6 +7,7 @@ import { core, started } from "./core.js";
 import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from "./dom.js";
 import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { setupClockDrill } from "./clock.js";
+import { setupEndgameDrill } from "./endgames.js";
 import { renderInsights } from "./insights.js";
 import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
@@ -93,6 +94,7 @@ async function openProfile(key) {
   if (!$("backup-form").hidden) refreshSummary().catch(showError);
   closeGame();
   clockDrill.close();
+  endgameDrill.close();
   selectedClockControl = null;
   setFilters({});
   showSaved([]);
@@ -850,15 +852,48 @@ const clockDrill = setupClockDrill({
   },
 });
 
+const endgameDrill = setupEndgameDrill({
+  profile: () => profile,
+  stopPlaying,
+  stopLive,
+  endMainPractice: () => { if (endPractice()) $("game").classList.remove("practice"); },
+  openGame: async (id, startPly) => {
+    showView("games");
+    await openGame(id, startPly);
+    $("board").scrollIntoView({ block: "start" });
+  },
+  analyzeGame: async (id) => {
+    const key = profile;
+    const { value, defaultValue } = $("batch-form").elements.depth;
+    await core("analyze", key, id, value || defaultValue || 12);
+    const wait = async () => {
+      for (;;) {
+        if (key !== profile) return;
+        const st = await core("analysisStatus", key, id).catch(() => null);
+        if (!st?.job || !["queued", "running"].includes(st.job.state)) {
+          if (key === profile && view === "insights") await loadInsights().catch(showError);
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    };
+    wait();
+  },
+  onSavedReview: () => {
+    if (view === "review") views.review().catch(showError);
+  },
+});
+
 let insightsRequest = 0;
 let selectedClockControl = null;
 async function loadInsights() {
   const mine = ++insightsRequest;
   const key = profile;
   const params = filterParams();
-  const [data, clockData] = await Promise.all([
+  const [data, clockData, endgameData] = await Promise.all([
     core("insights", key, params),
     core("timeManagement", key, params),
+    core("endgameReport", key, params),
   ]);
   if (mine !== insightsRequest || key !== profile) return;
   const recommend = guard(async ({ eco, color }) => {
@@ -880,6 +915,24 @@ async function loadInsights() {
       $("board").scrollIntoView({ block: "start" });
     },
     startDrill: (items) => clockDrill.open(items),
+  }, {
+    data: endgameData,
+    openPosition: async (item) => {
+      if (key !== profile) return;
+      const ply = item.slip?.ply ?? item.entryPly;
+      const pos = item.slip?.position ?? item.position;
+      if (pos) await core("markSeen", key, pos).catch(() => {});
+      if (key !== profile) return;
+      showView("games");
+      await openGame(item.gameId, ply);
+      $("board").scrollIntoView({ block: "start" });
+    },
+    startDrill: (pack) => endgameDrill.open(pack),
+    analyzeMissing: async () => {
+      const { value, defaultValue } = $("batch-form").elements.depth;
+      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, true));
+      pollBatch(key).catch(showError);
+    },
   });
   render();
 }

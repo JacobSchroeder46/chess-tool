@@ -650,6 +650,57 @@
   </div>
   <p class="hint" id="clock-drill-tally"></p>
 </dialog>
+<dialog id="endgame-drill" aria-labelledby="endgame-drill-title">
+  <div class="bar">
+    <h2 id="endgame-drill-title">Endgame drill</h2><span class="spacer"></span>
+    <button id="endgame-drill-close">Close</button>
+  </div>
+  <div class="bar endgame-setup">
+    <label class="inline">Start <select id="endgame-point" aria-label="Starting position"></select></label>
+    <label class="inline">Side <select id="endgame-side" aria-label="Your side"></select></label>
+    <label class="inline">Stockfish <select id="endgame-level" aria-label="Stockfish strength"></select></label>
+  </div>
+  <p id="endgame-status" role="status"></p>
+  <p id="endgame-paused-note" class="hint" hidden>Your queued Stockfish analysis is paused and resumes when you finish or close.</p>
+  <div id="endgame-board" class="board" role="img"></div>
+  <div id="endgame-promo" class="line" hidden></div>
+  <form id="endgame-form" class="bar" hidden>
+    <input id="endgame-input" aria-label="Your move" placeholder="Kf6 or e5f6" maxlength="12" autocomplete="off" required>
+    <button class="primary">Play</button>
+  </form>
+  <p id="endgame-moves" class="hint" hidden></p>
+  <div id="endgame-play-actions" class="bar" hidden>
+    <button id="endgame-undo">Undo</button>
+    <button id="endgame-switch-live">Switch side</button>
+    <button id="endgame-finish" class="primary">Finish &amp; explain</button>
+    <button id="endgame-reveal">Reveal</button>
+  </div>
+  <div id="endgame-review" hidden>
+    <p id="endgame-outcome" role="status"></p>
+    <p id="endgame-game-summary" class="hint"></p>
+    <div id="endgame-step-controls" class="controls" hidden>
+      <button id="endgame-step-start">Start</button>
+      <button id="endgame-step-prev" aria-label="Previous move">◀</button>
+      <span id="endgame-step-at"></span>
+      <button id="endgame-step-next" aria-label="Next move">▶</button>
+    </div>
+    <div id="endgame-branches"></div>
+    <p id="endgame-step-why" role="status"></p>
+    <p id="endgame-step-material" class="hint"></p>
+    <div id="endgame-review-actions" class="bar">
+      <button id="endgame-check-sf" hidden>Check with Stockfish</button>
+      <button id="endgame-analyze-game" hidden>Analyze game</button>
+      <button id="endgame-save-review">Save to Review</button>
+      <button id="endgame-retry">Try again</button>
+      <button id="endgame-switch-review">Switch side</button>
+      <button id="endgame-open-game">Open game</button>
+      <span class="spacer"></span>
+      <button id="endgame-next" class="primary" hidden>Next</button>
+    </div>
+    <p id="endgame-save-feedback" class="hint" role="status"></p>
+  </div>
+  <p class="hint">Endgame practice stays separate from first-try puzzle and opening recall scores.</p>
+</dialog>
 <dialog id="blind" aria-labelledby="blind-heading">
   <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
   <p id="blind-prompt"></p>

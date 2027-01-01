@@ -184,6 +184,37 @@ alternative and continuation, and **Compare lines**. Timed practice is kept
 separate from first-try puzzle and opening recall scores, while recording
 exposure so the board is not later picked as an unseen delayed test.
 
+## Endgame conversion drills
+
+In **Insights**, expand any reached class below the **Endgames** table to
+inspect its source games, first qualifying position, player color and
+evaluation source (saved Stockfish score or material-only estimate when
+unanalyzed). Counts match the Endgames table, and a game can appear in more
+than one class. For analyzed games entered at +2.00 or better, the list notes
+the first player move that crossed below +2.00 and whether the advantage later
+recovered.
+
+Choose **Practice conversion** or **Defend other side** to launch a short set
+of up to three distinct games (prioritizing missed conversions, including a
+won example when available, and skipping duplicate boards and finished entry
+positions with explicit counts). Inside the drill, choose the starting moment
+(**Advantage slipped**, **Endgame entry**, or **Before transition** when
+available), side (**Convert** or **Defend**), and Stockfish strength. If the
+opponent moves first, Stockfish opens automatically. Repetition history and
+halfmove counters from the original game are preserved.
+
+The original result, played move and engine lines stay hidden until checkmate,
+draw, **Finish & explain**, or **Reveal**. Afterward, the dialog distinguishes
+a completed win or draw from a Stockfish estimate at a practice cutoff or an
+unfinished stop, and lets you step through Stockfish's line, what happened in
+the game, and your practice moves. On unanalyzed games, use **Check with
+Stockfish** for a live continuation or **Analyze game** to queue full-game
+analysis. Use **Save to Review** to save the position and practice attempt to
+Review, or **Open game** to jump back to the exact ply. Seven-piece
+classification uses piece count only and does not prove an exact tablebase
+result. Endgame practice stays separate from first-try puzzle and opening
+recall scores, while recording exposure consistently with other drills.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
@@ -219,6 +250,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-study.mjs
     node scripts/check-repertoire.mjs
     node scripts/check-clock.mjs
+    node scripts/check-endgames.mjs
 
 ## Publishing
 
@@ -251,6 +283,7 @@ export a backup before and import it after.
 | `src/core/position.js`, `quality.js`, `filters.js` | X-FEN, Zobrist hashes, endgame classes, move grades, filters. |
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
 | `src/core/clock.js` | Time-management analysis and clock-pressure drills. |
+| `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |

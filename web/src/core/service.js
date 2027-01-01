@@ -4,6 +4,7 @@ import { Archive } from "./archive.js";
 import { exportUserData, importUserData, profileSummary } from "./backup.js";
 import { answerClockDrill, beginClockDrill, timeManagement } from "./clock.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
+import { beginEndgameDrill, endgameReport, reviewEndgameDrill } from "./endgames.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
@@ -40,6 +41,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const advisor = new LiveAnalysis(createEngine);
   const coach = new LiveAnalysis(createEngine);
   let lessonRequest = 0;
+  let endgameReviewRequest = 0;
   let exercise, dailyRequest = 0;
   let request = 0;
 
@@ -111,6 +113,16 @@ export function createService({ db, createEngine, exclusively, onChange, network
       deleteFilter: (profile, name) => archive.deleteFilter(profile, name),
 
       insights: (profile, params) => insights(archive, profile, params),
+      endgameReport: (profile, params) => endgameReport(archive, profile, params),
+      beginEndgameDrill: (profile, target) => beginEndgameDrill(archive, profile, target, practice),
+      reviewEndgameDrill: async (profile, payload) => {
+        const mine = ++endgameReviewRequest;
+        coach.stop();
+        try {
+          return await reviewEndgameDrill(archive, profile, payload, coach, () => endgameReviewRequest !== mine);
+        } finally { if (mine === endgameReviewRequest) coach.stop(); }
+      },
+      cancelEndgameReview: () => { endgameReviewRequest++; coach.stop(); },
       timeManagement: (profile, params) => timeManagement(archive, profile, params),
       beginClockDrill: (profile, target) => beginClockDrill(archive, profile, target),
       answerClockDrill: (profile, answer) => answerClockDrill(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
