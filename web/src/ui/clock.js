@@ -3,6 +3,7 @@
 import { legalMoves, typedMove } from "../core/legal.js";
 import { drawBoard, enableDragging } from "./board.js";
 import { clockReports } from "./clock-review.js";
+import { clockChart } from "./clock-chart.js";
 import { core } from "./core.js";
 import { $, capital, cells, el, focus, formatClock, formatDate, guard, heading, hint, percent, rateBar, showError, table, tiles } from "./dom.js";
 import { openLesson } from "./lesson.js";
@@ -73,10 +74,45 @@ function bucketTable(firstHeader, thirdHeader, buckets, thirdValue) {
     ))));
 }
 
-/**
- * Render the compact Time management section inside #insights.
- */
-export function renderTimeManagement(data, { openPosition, startDrill, selectedControl, onSelectControl, loadReview }) {
+function timingViews(chosen, options, example) {
+  const bar = el("div", { className: "switcher timing-views", role: "group", ariaLabel: "Timing breakdown" });
+  const chart = el("div");
+  const views = [
+    ["Time left", bucketTable("Clock left", "Avg think", chosen.byRemaining, (b) => secondsText(b.avgSpent))],
+    ["Think time", bucketTable("Think time", "Avg left", chosen.byThinkTime, (b) => formatClock(b.avgBefore) || "–")],
+  ];
+  if (chosen.gradedDecisions) views.push(["Move chart", chart]);
+  async function loadChart() {
+    chart.replaceChildren(hint("Preparing graded moves…"));
+    try {
+      const points = await options.loadReview(chosen.control, "chart");
+      chart.replaceChildren(clockChart(points, example, options.markSeen));
+    } catch (error) {
+      chart.replaceChildren(hint(error.message), el("button", { type: "button", textContent: "Try again", onclick: loadChart }));
+    }
+  }
+  function show(name) {
+    views.forEach(([title, content], i) => {
+      bar.children[i].setAttribute("aria-pressed", String(title === name));
+      content.hidden = title !== name;
+    });
+    if (name === "Move chart" && !chart.childElementCount) loadChart();
+  }
+  for (const [name] of views) {
+    bar.append(el("button", { type: "button", textContent: name, onclick: () => {
+      options.timingView = name;
+      show(name);
+    } }));
+  }
+  const initial = views.some(([title]) => title === options.timingView) ? options.timingView : views[0][0];
+  show(initial);
+  return [bar, ...views.map(([, content]) => content)];
+}
+
+/** Render just the clock section again when switching speeds so open reports
+ * elsewhere in Insights stay put. */
+export function renderTimeManagement(data, options) {
+  const { openPosition, startDrill, selectedControl, onSelectControl, loadReview } = options;
   const section = el("section", { id: "time-management", "aria-labelledby": "time-management-title" });
   const title = heading("Time management");
   title.id = "time-management-title";
@@ -93,13 +129,14 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
   }
 
   const coverageNotes = [
-    `${coverage.gamesWithClocks.toLocaleString()} of ${plural(coverage.liveGames, "live game")} have usable clocks (${plural(coverage.clockDecisions, "decision")}).`,
-    `${coverage.gamesUsable.toLocaleString()} analyzed with clocks (${plural(coverage.gradedDecisions, "graded decision")}).`,
+    `${plural(coverage.clockDecisions, "decision")} with clocks · ${coverage.gamesUsable.toLocaleString()} games analyzed with clocks.`,
   ];
   if (coverage.missingClockGames) coverageNotes.push(`${plural(coverage.missingClockGames, "live game")} without usable clocks.`);
   if (coverage.dailyGames) coverageNotes.push(`${plural(coverage.dailyGames, "daily game")} excluded (daily tags record time spent).`);
   if (coverage.skippedMoves) coverageNotes.push(`${plural(coverage.skippedMoves, "move")} skipped due to missing tags or added time.`);
-  section.append(hint(coverageNotes.join(" ")));
+  section.append(el("details", { className: "clock-coverage" },
+    el("summary", { textContent: `${coverage.gamesWithClocks.toLocaleString()} of ${plural(coverage.liveGames, "live game")} have usable clocks · ${plural(coverage.gradedDecisions, "graded move")}` }),
+    hint(coverageNotes.join(" "))));
 
   if (!coverage.gamesWithClocks) {
     section.append(hint("No matching live games have usable clock tags and a recognized time control."));
@@ -116,7 +153,13 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
         const button = el("button", { type: "button", textContent: `${c.label} (${c.gamesWithClocks})` });
         button.setAttribute("aria-pressed", String(c.control === chosen.control));
         button.dataset.control = c.control;
-        button.onclick = () => onSelectControl(c.control);
+        button.onclick = () => {
+          if (chosen.control === c.control) return;
+          onSelectControl(c.control);
+          const next = renderTimeManagement(data, { ...options, selectedControl: c.control });
+          section.replaceWith(next);
+          next.querySelector('[data-control="' + c.control + '"]').focus({ preventScroll: true });
+        };
         return button;
       }));
     section.append(switcher);
@@ -125,7 +168,7 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
   }
 
   section.append(tiles({
-    "Games w/ clocks": `${chosen.gamesWithClocks}/${chosen.games}`,
+    "Games with clocks": `${chosen.gamesWithClocks}/${chosen.games}`,
     "Graded moves": chosen.gradedDecisions.toLocaleString(),
     "Avg think": secondsText(chosen.avgSpent),
     "Avg CPL": number(chosen.avgCpl),
@@ -145,12 +188,8 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
     section.append(hint(`Analyze matching ${chosen.label.toLowerCase()} games to compare timing with Stockfish grades and unlock clock-pressure drills.`));
   }
 
-  section.append(
-    el("h3", { textContent: "Clock remaining before move" }),
-    bucketTable("Clock left", "Avg think", chosen.byRemaining, (b) => secondsText(b.avgSpent)),
-    el("h3", { textContent: "Think time" }),
-    bucketTable("Think time", "Avg left", chosen.byThinkTime, (b) => formatClock(b.avgBefore) || "–"),
-  );
+  const example = (item, label) => clockExample(item, openPosition, startDrill, label);
+  section.append(...timingViews(chosen, options, example));
 
   if (chosen.gradedDecisions) {
     section.append(
@@ -160,7 +199,7 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
     );
   }
 
-  section.append(...clockReports(chosen, loadReview, (item, label) => clockExample(item, openPosition, startDrill, label)));
+  section.append(...clockReports(chosen, loadReview, example));
   section.append(el("details", { className: "clock-method" },
     el("summary", { textContent: "How time management is measured" }),
     hint("Think time uses before − after + increment from each live game's time control and clock tags. Missing clock tags exclude that move and the next move by the same side. Clock jumps (added time) are excluded."),

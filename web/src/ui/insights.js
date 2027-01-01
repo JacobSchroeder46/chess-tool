@@ -1,6 +1,6 @@
 // The Insights tab.
 
-import { $, capital, cells, el, focus, heading, hint, percent, rateBar, resultBar, resultLegend, table, tiles } from "./dom.js";
+import { $, capital, cells, el, focus, hint, percent, rateBar, resultBar, resultLegend, table, tiles } from "./dom.js";
 import { renderTimeManagement } from "./clock.js";
 import { renderEndgamePacks } from "./endgames.js";
 import { renderStructures } from "./structures.js";
@@ -25,7 +25,21 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
       + "Use Analyze games to add more."));
   }
 
-  parts.push(heading("Opening choices"));
+  const links = el("nav", { className: "insights-links", ariaLabel: "Jump to report" });
+  function shortcut(label, id) {
+    links.append(el("button", { type: "button", textContent: label, onclick: () => {
+      const target = $(id);
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+    } }));
+  }
+  shortcut("Openings", "insights-openings");
+  shortcut("Quality", "insights-quality");
+  shortcut("Endgames", "insights-endgames");
+  if (structure) shortcut("Structures", "pawn-structures-title");
+  if (clock) shortcut("Time", "time-management-title");
+  parts.push(links, el("h2", { id: "insights-openings", textContent: "Opening choices" }));
   if (openings.length) parts.push(hint("Results describe whole games. Choose Suggest for book moves matched to your opening habits and checked by Stockfish."));
   if (!data.judged_by_score) parts.push(hint("You're filtering by result, so openings are judged by CPL only."));
   const [play, avoid] = ["play", "avoid"].map((verdict) => openings.filter((o) => o.verdict === verdict).slice(0, LISTED));
@@ -37,7 +51,7 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
     parts.push(el("details", { open: !play.length && !avoid.length }, el("summary", { textContent: `All ${openings.length} openings` }), openingTable(openings, showOpening, recommend)));
   }
 
-  parts.push(heading("Things to work on"), ...data.focus.map(focus));
+  parts.push(el("h2", { id: "insights-quality", textContent: "Things to work on" }), ...data.focus.map(focus));
   if (s.analyzed) {
     const rate = (p) => (p.mistake_rate ?? 0) + (p.blunder_rate ?? 0);
     const max = Math.max(...phases.map(rate));
@@ -48,7 +62,7 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
   } else {
     parts.push(hint("Analyze some games to see where your mistakes happen."));
   }
-  parts.push(el("h3", { textContent: "Endgames" }));
+  parts.push(el("h3", { id: "insights-endgames", textContent: "Endgames" }));
   const reached = endgames.filter((e) => e.games);
   if (reached.length) {
     parts.push(table(["Endgame", "Games", "Win / draw / loss %", "Entered ahead", "Won from there"], reached.map((e) =>

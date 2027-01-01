@@ -1,5 +1,8 @@
 // Deeper clock reports are requested individually. Reuse the worker's cached
 // replay and grades, and only send the UI positions it can actually display.
+import { Chess } from "chessops/chess";
+import { parseFen } from "chessops/fen";
+import { squareRank } from "chessops/util";
 import { CONTROL_CONFIG, controlGroup, drillBudget, isMajorError } from "./clock.js";
 import { judgesByScore, orderBy, results } from "./coaching.js";
 import { cleanFilters, opponentOf } from "./filters.js";
@@ -112,12 +115,44 @@ function openingCosts(entries, cfg, through) {
   return { through, eligible, flagged, short, gaps, custom, rows };
 }
 
+// Count choices without constructing every resulting board and SAN. The
+// position key keeps castling and en passant rights. Each promotion has four
+// choices, although chessops lists only one destination for it.
+export function legalChoiceCount(position) {
+  const setup = parseFen(position);
+  if (!setup.isOk) return null;
+  const result = Chess.fromSetup(setup.value);
+  if (!result.isOk) return null;
+  const pos = result.value;
+  let count = 0;
+  for (const [from, targets] of pos.allDests()) {
+    count += targets.size();
+    if (pos.board.pawn.has(from) && squareRank(from) === (pos.turn === "white" ? 6 : 1)) count += 3 * targets.size();
+  }
+  return count;
+}
+
+function moveChart(entries, cfg) {
+  const points = [];
+  for (const { game, data } of entries) {
+    for (const d of data.decisions) {
+      if (!d.graded) continue;
+      // The replay cache is versioned by PGN and analysis depth. Only pay
+      // for legal choices when a player opens this chart for the first time.
+      if (d.choices === undefined) d.choices = d.position ? legalChoiceCount(d.position) : null;
+      points.push({ ...example(game, d, cfg), major: isMajorError(d) });
+    }
+  }
+  return points.sort((a, b) => a.spent - b.spent || a.cpl - b.cpl);
+}
+
 export async function clockReview(archive, profile, params, control, report, through = 10) {
   const [games, map] = await Promise.all([archive.find(profile, params), archive.clocks(profile)]);
   const entries = games.filter((g) => controlGroup(g.time_class) === control && map.get(g.id)?.usable)
     .map((game) => ({ game, data: map.get(game.id) }));
   const cfg = CONTROL_CONFIG[control];
   switch (report) {
+    case "chart": return moveChart(entries, cfg);
     case "both": return bothClocks(entries, cfg, judgesByScore(cleanFilters(params)));
     case "trouble": return timeTrouble(entries, cfg);
     case "opening": return openingCosts(entries, cfg, through);

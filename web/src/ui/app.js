@@ -903,11 +903,12 @@ async function loadInsights() {
     exploreFrom(decision.path, undefined, color, decision.context);
     goExplorer();
   });
-  const render = () => renderInsights(data, showGames, recommend, {
+  renderInsights(data, showGames, recommend, {
     data: clockData,
     selectedControl: selectedClockControl,
     loadReview: (control, report, through) => core("clockReview", key, params, control, report, through),
-    onSelectControl: (control) => { selectedClockControl = control; render(); },
+    onSelectControl: (control) => { selectedClockControl = control; },
+    markSeen: (position) => core("markSeen", key, position),
     openPosition: async (item) => {
       if (key !== profile) return;
       if (item.position) await core("markSeen", key, item.position);
@@ -950,7 +951,6 @@ async function loadInsights() {
       if (game?.id === item.gameId && !$("practice-show").disabled) showSetup(true);
     },
   });
-  render();
 }
 
 const goExplorer = guard(async () => {

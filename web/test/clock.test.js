@@ -307,6 +307,17 @@ describe("timeManagement report and filters", () => {
     const blackRace = await core("clockReview", "tester", {}, "bullet", "both");
     expect(blackRace.rows[2].examples[0]).toMatchObject({ ply: 3, before: 12, opponentClock: 58, budget: 10 });
     expect(blackRace.rows[2].examples[0]).not.toHaveProperty("san");
+    const chart = await core("clockReview", "tester", {}, "blitz", "chart");
+    expect(chart.map((d) => d.spent)).toEqual([2.5, 7, 20, 138.5]);
+    expect(chart[0]).toMatchObject({ phase: "opening", major: true, choices: 20, ply: 0, cpl: 250 });
+    expect(chart[3]).toMatchObject({ major: false, cpl: 0, playable: true });
+    expect(chart.filter((d) => d.major)).toHaveLength(3);
+    expect(await core("clockReview", "tester", {}, "rapid", "chart")).toEqual([]);
+    expect(await core("clockReview", "tester", { opponent: "FastOpp" }, "blitz", "chart")).toEqual([]);
+    const blackChart = await core("clockReview", "tester", {}, "bullet", "chart");
+    expect(blackChart[0]).toMatchObject({ ply: 3, color: "black", major: true, playable: true, spent: 4 });
+    expect(blackChart[0]).not.toHaveProperty("best");
+    expect(blackChart[0]).not.toHaveProperty("san");
 
     // Ensure no example leaks played move SAN or engine best move
     for (const ex of blitz.drillPool) {

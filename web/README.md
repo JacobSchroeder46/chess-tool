@@ -159,12 +159,12 @@ selected later as an unseen delayed test.
 
 ## Time management and clock-pressure drills
 
-In **Insights**, scroll to **Time management**. The report follows the active
+In **Insights**, choose **Time** in the report shortcuts. The report follows the active
 profile and game filters and separates Bullet, Blitz, Rapid and Other live
-controls. Daily games are excluded because their clock tags record time spent
+controls. Switching speeds keeps the other Insights sections open. Daily games are excluded because their clock tags record time spent
 on a move rather than remaining clock. Coverage counts show how many live games
 and decisions have usable clocks and Stockfish grades, along with excluded
-daily games, missing tags and added-time jumps.
+daily games, missing tags and added-time jumps. Expand the coverage line for details.
 
 Think time is calculated from `before − after + increment` using the game's
 time control. A missing clock tag excludes that move and the next move by the
@@ -183,6 +183,26 @@ or run out of time. Afterward, the drill shows the played move, Stockfish's
 alternative and continuation, and **Compare lines**. Timed practice is kept
 separate from first-try puzzle and opening recall scores, while recording
 exposure so the board is not later picked as an unseen delayed test.
+
+### Think time vs. move quality
+
+Switch between **Time left** and **Think time** to compare the timing tables.
+With graded moves, choose **Move chart** to plot each decision with usable
+clocks and an engine grade. Read seconds horizontally and centipawn loss
+vertically. Both axes use square-root spacing to show small differences
+alongside outliers. A lower point means less loss. Red marks major errors.
+
+Filter by phase, legal move count or major errors. The number of legal moves
+describes the choice available before the move. It cannot tell you how hard
+the decision was or whether thinking longer would have improved the result.
+The chart uses stored analysis and starts no new engine searches.
+
+Tap a point to preview the board from your side, see exact values and
+**Open** or **Retry** the decision. Tap again to cycle overlapping moves.
+Use the arrows below the plot to browse by think time. With an arrow button
+focused, Left and Right step through the points and Home and End jump to the
+shortest and longest thinks. Only previewed boards are marked as seen for
+delayed tests. Browsing does not change first attempts or recall scores.
 
 ### Reviewing your clock history
 
@@ -350,6 +370,7 @@ export a backup before and import it after.
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
 | `src/core/clock.js` | Time-management analysis and clock-pressure drills. |
 | `src/core/clock-review.js` | Time-trouble traces, two-clock comparisons and opening clock costs. |
+| `src/ui/clock-chart.js`, `clock-chart-data.js` | Move chart, filters, selection and pre-move board preview. |
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |

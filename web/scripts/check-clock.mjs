@@ -59,7 +59,7 @@ const wait = (id, hasText) => get(id).filter({ hasText }).waitFor();
 
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
-  page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 920 }, hasTouch: true });
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => { errors.push(e.message); console.error(e); });
   page.on("console", (m) => { if (m.type() === "error") { errors.push(m.text()); console.error(m.text()); } });
@@ -80,6 +80,9 @@ try {
   await wait("#time-management", "1 live game without usable clocks");
   await wait("#time-management", "Analyze matching");
   assert.equal(await get("#clock-drill-start").count(), 0);
+  assert.equal(await get(".timing-views button").count(), 2);
+  await get(".insights-links button").filter({ hasText: /^Time$/ }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "time-management-title");
 
   // Switch between Bullet, Blitz, Rapid controls
   await click('#time-management .clock-controls button[data-control="rapid"]');
@@ -104,6 +107,39 @@ try {
 
   // 3) Verify Time management updates automatically with graded moves and patterns
   await click('#time-management .clock-controls button[data-control="blitz"]');
+  await wait("#time-management", "Clock-pressure drill");
+  const breakdown = (name) => get(".timing-views button").filter({ hasText: name }).click();
+  await breakdown("Think time");
+  await wait("#time-management .table-wrap:visible", "Avg left");
+  await breakdown("Move chart");
+  await wait("#clock-chart", "6 moves in 1 game");
+  assert.equal(await get(".chart-preview .board").count(), 0);
+  await get(".chart-filters select").first().selectOption("endgame");
+  await wait("#clock-chart", "No matching graded moves");
+  await get("#clock-chart button").filter({ hasText: "Clear chart filters" }).click();
+  await get(".chart-filters select").last().selectOption("some");
+  await get(".move-scatter svg").waitFor();
+  await get(".chart-filters select").last().selectOption("");
+  await get(".chart-filters input").check();
+  await get(".move-scatter svg").waitFor();
+  await click(".move-scatter");
+  await wait(".chart-preview", "BlitzOpp");
+  assert.equal(await get(".chart-preview .square").count(), 64);
+  assert(!(await get(".chart-preview").textContent()).includes("Qxe5+"));
+  await get(".chart-filters input").uncheck();
+  await get(".chart-filters select").last().selectOption("");
+  await click(".chart-nav button:last-child");
+  await get(".chart-nav button:last-child").press("End");
+  await wait(".chart-preview", "Move 5 (White)");
+  await wait(".chart-value", "139s");
+  await click(".chart-preview .primary");
+  await wait("#clock-drill-prompt", "Move 5 · White to move");
+  assert.equal(await get("#clock-drill-feedback").textContent(), "");
+  await click("#clock-drill-close");
+  await click(".chart-preview .clock-example-actions button:first-child");
+  await wait("#top-player", "BlitzOpp");
+  assert.equal(await get("#scrub").inputValue(), "8");
+  await click("#tab-insights");
   await wait("#time-management", "Clock-pressure drill");
   await click("#clock-trouble > summary");
   await click("#clock-trouble .clock-card > summary");
@@ -196,6 +232,20 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await click("#tab-insights");
   await wait("#time-management", "Time management");
+  const openingList = get("#insights > details").first();
+  await openingList.evaluate((node) => { node.open = true; });
+  await breakdown("Move chart");
+  await get(".move-scatter").tap();
+  await wait(".chart-preview", "BulletOpp");
+  assert.equal(await get(".chart-preview .square").first().getAttribute("data-square"), "h1");
+  await click('#time-management .clock-controls button[data-control="rapid"]');
+  await wait("#clock-chart", "2 moves in 1 game");
+  assert(await openingList.evaluate((node) => node.open), "Changing speed should preserve the open list");
+  await click(".chart-nav button:last-child");
+  await wait(".chart-preview", "RapidOpp");
+  await click('#time-management .clock-controls button[data-control="bullet"]');
+  await click(".chart-nav button:last-child");
+  await wait(".chart-preview", "BulletOpp");
   await click("#clock-both > summary");
   await wait("#clock-both", "BulletOpp");
   await click("#clock-trouble > summary");

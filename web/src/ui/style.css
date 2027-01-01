@@ -363,9 +363,57 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 #daily-dialog .bar { gap: 6px; }
 #daily-feedback { white-space: pre-line; }
 #daily-feedback[data-correct=true] { color: var(--accent); }
+.insights-links { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.insights-links button { color: var(--accent); font-size: 13px; padding: 5px 8px; font-weight: 550; }
+#insights :is(h2, h3) { scroll-margin-top: 12px; }
+#insights .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+#insights .tile { align-content: space-between; overflow-wrap: anywhere; }
 #time-management { margin-top: 8px; }
+.clock-coverage summary { margin-top: 0; font-size: 13px; color: var(--muted); }
+.clock-coverage p { margin: 4px 0; }
 #time-management .clock-controls { margin: 10px 0 12px; }
 #time-management .clock-drill-bar { margin: 10px 0 14px; }
+#time-management .switcher { flex-wrap: wrap; }
+#time-management .timing-views { margin: 12px 0 8px; }
+#clock-chart { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 14px; margin-bottom: 14px; }
+#clock-chart h3 { margin: 0 0 8px; }
+.chart-filters { gap: 6px; margin-bottom: 8px; }
+.chart-filters select { min-width: 0; padding: 5px; font-size: 13px; }
+.chart-filters input { accent-color: var(--accent); }
+.chart-key { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; }
+.chart-key span:not(.spacer)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 4px; background: var(--win); border-radius: 50%; }
+.chart-key span:last-child::before { background: var(--bad); }
+.move-scatter {
+  position: relative; height: 180px; margin: 16px 24px 25px 40px; cursor: crosshair;
+  background: linear-gradient(to left, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 25% 25%; box-shadow: -1px 1px var(--muted);
+}
+.move-scatter svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.move-scatter path { vector-effect: non-scaling-stroke; stroke-linecap: round; fill: none; stroke: var(--win); stroke-width: 7; stroke-opacity: .7; }
+.move-scatter path:last-child { stroke: var(--bad); stroke-width: 9; stroke-opacity: .88; }
+.move-scatter .tick-x, .move-scatter .tick-y { position: absolute; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tick-x { top: calc(100% + 6px); transform: translateX(-50%); }
+.tick-y { right: calc(100% + 8px); transform: translateY(50%); }
+.chart-marker { position: absolute; pointer-events: none; width: 18px; height: 18px; border: 2px solid var(--text); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--surface); }
+.chart-value { position: absolute; background: var(--text); color: var(--surface); font-size: 12px; font-weight: 600; white-space: nowrap; border-radius: 5px; padding: 3px 6px; pointer-events: none; }
+.chart-x { text-align: center; }
+.chart-nav { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; gap: 5px; text-align: center; }
+.chart-nav button { width: 42px; font-size: 17px; padding: 4px; }
+.chart-preview:not(:empty) { display: flex; gap: 12px; align-items: center; padding: 10px; background: var(--bg); border-radius: 8px; margin-bottom: 10px; }
+.chart-preview .board { flex: 0 0 132px; }
+.chart-preview .board .coord { display: none; }
+.chart-preview .clock-example { background: none; padding: 0; border: 0; min-width: 0; flex: 1; }
+@media (max-width: 520px) {
+  #insights .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #insights .tile { padding: 6px 9px; background: var(--surface); border-radius: 6px; }
+  #insights .tile strong { font-size: 20px; }
+  #insights .tile span { font-size: 12px; }
+  .insights-links button { padding: 6px 4px; font-size: 12px; }
+  .chart-preview:not(:empty) { flex-wrap: wrap; justify-content: center; }
+  .chart-preview .board { flex-basis: 158px; }
+  .chart-preview .clock-example { flex-basis: 100%; justify-content: center; text-align: center; }
+  .chart-key { gap: 5px; font-size: 11px; }
+}
 .clock-pattern, .clock-report { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; }
 .clock-pattern > summary, .clock-report > summary { font-weight: 600; color: var(--accent); }
 .clock-report .bar, .clock-report p, .clock-list > button { margin-top: 8px; }
