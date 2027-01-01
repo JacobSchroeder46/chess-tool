@@ -1,4 +1,4 @@
-// The Openings tab: the tree of moves played, recurring traps and repertoire gaps.
+// The Openings tab: the tree of moves played, recurring traps and opening weaknesses.
 //
 // Everything goes by the Zobrist hash of positions, never by move order, so games
 // that reach a position by different moves count together. The index has no moves,
@@ -16,11 +16,8 @@ const TRAP_PLIES = 20; // the first 10 moves of both sides
 const TRAP_CPL = 250; // a drop of 2.5 pawns...
 const TRAP_WIN_DROP = whiteChance({ cp: TRAP_CPL, mate: null }) - 50; // ...or as much in winning chances as that from an equal position
 const RECURRING = 2; // games
-const GAP_PLIES = 10; // the player's first 5 moves
-const GAP_RESPONSES = 3; // this many different ones...
-const GAP_GAMES = 5; // ...in at least this many games...
-const MAIN_LINE = 70; // ...without one that is played this often, in %
-const SHOWN = 15; // traps, and gaps
+const START = parsePosition(INITIAL_FEN);
+const SHOWN = 15;
 
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 const rounded = (value, round) => (value === null ? null : round(value));
@@ -84,21 +81,15 @@ export async function openingTree(archive, profile, params, color, fen = INITIAL
   };
 }
 
-// --- Traps and gaps --------------------------------------------------------
-
-/**
- * Where the first moves tend to go wrong, and where the player has no fixed answer.
- *
- * Traps: moves that lose much, by either side, played in several games. The engine has
- * to have seen the move in one of them; the others count as well, since it is the same
- * move in the same position. Gaps: positions after an opponent's move in which the
- * player has tried several answers and settled on none.
- */
+// --- Traps and weaknesses -------------------------------------------------
 export async function openingReport(archive, profile, params, color) {
   const lines = await load(archive, profile, params, color);
-  const traps = findTraps(lines), gaps = findGaps(lines);
-  const shownTraps = traps.slice(0, SHOWN), shownGaps = gaps.slice(0, SHOWN);
-  const pgns = await archive.pgns([...new Set([...shownTraps, ...shownGaps].map(({ example }) => example.line.game.id))]);
+  const judge = judgesByScore(cleanFilters(params));
+  const standard = lines.filter((line) => line.zobrist[0] === START);
+  const traps = findTraps(lines), { mistakes, depth } = firstMistakes(standard);
+  const scores = judge ? lowScores(standard) : [];
+  const shownTraps = traps.slice(0, SHOWN), shown = [...mistakes, ...scores].slice(0, SHOWN);
+  const pgns = await archive.pgns([...new Set([...shownTraps, ...shown].map(({ example }) => example.line.game.id))]);
   const replays = new Map([...pgns].map(([id, pgn]) => [id, replay(pgn)]));
 
   /** How the example game got there, to show and to open in the tree. */
@@ -107,8 +98,8 @@ export async function openingReport(archive, profile, params, color) {
     return { root: fens[0], path: moves.slice(0, ply).map(({ san, from, to, number, color }, i) => ({ san, from, to, number, color, fen: fens[i + 1] })) };
   };
   return {
-    games: lines.length, analyzed: lines.filter((line) => line.evals).length, judged_by_score: judgesByScore(cleanFilters(params)),
-    total: { traps: traps.length, gaps: gaps.length },
+    games: lines.length, analyzed: lines.filter((line) => line.evals).length, judged_by_score: judge, depth,
+    total: { traps: traps.length, weaknesses: mistakes.length + scores.length },
     traps: await Promise.all(shownTraps.map(async ({ places, example, ...trap }) => {
       const { line: { game }, ply } = example;
       const run = await archive.deepestRun(game.id);
@@ -117,11 +108,11 @@ export async function openingReport(archive, profile, params, color) {
         game_id: game.id, ply, opponent: opponentOf(game), end_time: game.end_time,
       };
     })),
-    gaps: shownGaps.map(({ places, example }) => {
+    weaknesses: shown.map(({ places, example, ...signal }) => {
       const path = pathTo(example);
       return {
-        ...path, ...describe(places),
-        responses: movesTo(places.map(({ line, ply }) => ({ line, ply: ply + 1 })), path.path.at(-1).fen),
+        ...path, ...describe(places), ...signal, game_id: example.line.game.id, ply: example.ply,
+        responses: movesTo(places.map(({ line, ply }) => ({ line, ply: ply + 1 })), path.path.at(-1)?.fen ?? path.root),
       };
     }),
   };
@@ -156,14 +147,58 @@ function findTraps(lines) {
   return found.sort(orderBy((trap) => [-trap.places.length, -trap.loss])).map(({ loss, ...trap }) => trap);
 }
 
-function findGaps(lines) {
-  const found = [];
-  const answered = (line, ply) => (isOwnTurn(line, ply) && line.zobrist[ply + 1] ? line.zobrist[ply] : null);
-  for (const places of collect(lines, GAP_PLIES - 1, answered)) {
-    const responses = groupBy(places, ({ line, ply }) => line.zobrist[ply + 1]);
-    const most = Math.max(...responses.map((group) => group.length));
-    if (places.length < GAP_GAMES || responses.length < GAP_RESPONSES || (100 * most) / places.length >= MAIN_LINE) continue;
-    found.push({ places, example: places[0] });
+// Use only graded decisions. Each game contributes at most one first mistake,
+// even when the position repeats. The path ends BEFORE the move to review.
+function firstMistakes(lines) {
+  const positions = new Map(), moves = [];
+  let checked = 0;
+  for (const line of lines) {
+    if (!line.cpl) continue;
+    const seen = new Set();
+    let missed = false;
+    for (let ply = line.game.color === "white" ? 0 : 1; ply < TRAP_PLIES && ply + 1 < line.zobrist.length; ply += 2) {
+      const loss = line.cpl[ply + 1];
+      if (typeof loss !== "number") break;
+      const key = line.zobrist[ply];
+      if (!positions.has(key)) positions.set(key, { games: 0, places: [] });
+      const position = positions.get(key);
+      if (!seen.has(key)) position.games++;
+      seen.add(key);
+      if (missed || (loss < 100 && (line.win_drop[ply + 1] ?? 0) < 10)) continue;
+      missed = true;
+      moves.push(1 + Math.floor(ply / 2));
+      position.places.push({ line, ply, loss });
+    }
+    if (seen.size) checked++;
   }
-  return found.sort(orderBy(({ places, example }) => [-places.length, example.ply]));
+  moves.sort((a, b) => a - b);
+  const mid = Math.floor(moves.length / 2);
+  const median = moves.length ? (moves[mid] + moves[Math.floor((moves.length - 1) / 2)]) / 2 : null;
+  const mistakes = [...positions.values()].filter(({ places }) => places.length >= RECURRING)
+    .map(({ games, places }) => ({
+      kind: "mistake", places, example: places[0], reached: games,
+      loss: Math.round(mean(places.map((p) => p.loss))),
+    })).sort(orderBy((m) => [-m.places.length, m.example.ply, -m.loss]));
+  return { mistakes, depth: { standard: lines.length, checked, affected: moves.length, median } };
+}
+
+// One checkpoint per game prevents a poor result from flagging every ancestor.
+// Compare with the other games in the cohort, excluding the position itself.
+function lowScores(lines) {
+  const found = [];
+  const points = (items) => items.reduce((n, { game }) => n + (game.result === "win" ? 1 : game.result === "draw" ? 0.5 : 0), 0);
+  for (const cohort of groupBy(lines.filter(({ game }) => game.result && game.time_class), ({ game }) => game.time_class)) {
+    const ply = cohort[0].game.color === "white" ? 8 : 9;
+    const eligible = cohort.filter((line) => line.zobrist[ply + 1]);
+    const total = points(eligible);
+    for (const group of groupBy(eligible, (line) => line.zobrist[ply])) {
+      const others = eligible.length - group.length;
+      if (group.length < 10 || others < 20) continue;
+      const earned = points(group), baseline = (total - earned) / others;
+      if (100 * ((total - earned) * group.length - earned * others) < 15 * group.length * others) continue;
+      const places = group.map((line) => ({ line, ply }));
+      found.push({ kind: "score", places, example: places[0], baseline: tenth(100 * baseline), others, speed: group[0].game.time_class });
+    }
+  }
+  return found.sort(orderBy((s) => [-s.places.length]));
 }

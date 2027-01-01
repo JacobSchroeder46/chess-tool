@@ -1,4 +1,4 @@
-// The Openings tab: the tree of moves, traps and repertoire gaps.
+// The Openings tab: the tree of moves, traps and weaknesses.
 import { readFileSync } from "node:fs";
 import { INITIAL_FEN } from "chessops/fen";
 import { describe, expect, test } from "vitest";
@@ -198,46 +198,46 @@ describe("traps", () => {
   });
 });
 
-describe("repertoire gaps", () => {
-  const answers = (counts, line = "1. e4 c5 2.") => Object.entries(counts).flatMap(([san, results]) =>
-    [...results].map((result) => ({ moves: `${line} ${san}`, result: { w: "1-0", l: "0-1", d: "1/2-1/2" }[result] })));
-
-  test("three or more answers without a main line", async () => {
-    const { report } = await archiveOf(answers({ Nf3: "wwl", c3: "ll", Nc3: "d" }));
-    const { gaps, total } = await report();
-    expect(total.gaps).toBe(1);
-    expect(gaps).toMatchObject([{ games: 6, root: INITIAL_FEN, responses: [
-      { san: "Nf3", games: 3, share: 50, win: 66.7, score: 66.7 }, { san: "c3", games: 2, share: 33.3, score: 0 }, { san: "Nc3", games: 1, share: 16.7, score: 50 },
-    ] }]);
-    expect(text(gaps[0].path)).toBe("e4 c5");
-    expect((await report("black")).gaps).toEqual([]); // the opponent's choices are no gap
+describe("opening weaknesses", () => {
+  test("several sound alternatives and ungraded games are harmless", async () => {
+    const { report } = await archiveOf(["Nf3", "c3", "Nc3", "Nf3", "c3", "Nc3"].map((move, i) =>
+      ({ moves: `1. e4 c5 2. ${move}`, cps: i ? [0] : undefined })));
+    expect(await report()).toMatchObject({ weaknesses: [], depth: { standard: 6, checked: 5, affected: 0, median: null } });
   });
 
-  test.each([
-    ["two answers", { Nf3: "www", c3: "lll" }, 0], ["too few games", { Nf3: "ww", c3: "l", Nc3: "d" }, 0],
-    ["a main line of 70%", { Nf3: "wwwwwww", c3: "l", Nc3: "d", d4: "l" }, 0], ["a main line below that", { Nf3: "wwwwww", c3: "l", Nc3: "d", d4: "l" }, 1],
-  ])("%s", async (_, counts, gaps) => {
-    expect((await (await archiveOf(answers(counts))).report()).total.gaps).toBe(gaps);
+  test("one repeated answer qualifies even in wins, only the first mistake counts", async () => {
+    const game = { moves: "1. e4 c5 2. c3 Nc6 3. d4", cps: [0, 0, 0, -100, 0, -200] };
+    const { report, ids } = await archiveOf([game, game, { ...game, cps: [0, 0, -300, -300] }, { moves: game.moves }]);
+    const result = await report();
+    expect(result.depth).toEqual({ standard: 4, checked: 3, affected: 2, median: 2 });
+    expect(result.weaknesses).toMatchObject([{ kind: "mistake", reached: 3, games: 2, loss: 100,
+      game_id: ids[1], ply: 2, responses: [{ san: "c3", games: 2, cpl: 100 }] }]);
+    expect(text(result.weaknesses[0].path)).toBe("e4 c5");
   });
 
-  test("the first move is no reply, and only the first 5 moves count", async () => {
-    const openings = await archiveOf(["e4", "d4", "c4", "e4", "d4", "Nf3"].map((san) => ({ moves: `1. ${san} Nc6` })));
-    expect((await openings.report()).total.gaps).toBe(0);
-    const line = "1. a3 a6 2. b3 b6 3. c3 c6 4. d3 d6";
-    const spread = { e3: "ww", f3: "ww", g3: "ww" };
-    expect((await (await archiveOf(answers(spread, `${line} 5.`))).report()).total.gaps).toBe(1);
-    expect((await (await archiveOf(answers(spread, `${line} 5. h3 h6 6.`))).report()).total.gaps).toBe(0);
+  test("groups transpositions as Black and ignores the opponent's mistakes", async () => {
+    const as = (moves) => ({ moves, color: "black", cps: [0, -200, -200, -200, 0] });
+    const { report } = await archiveOf([as("1. e4 e5 2. Nf3 Nc6"), as("1. Nf3 e5 2. e4 d6")]);
+    expect((await report("black")).weaknesses).toMatchObject([{ ply: 3, games: 2,
+      responses: [{ san: "Nc6" }, { san: "d6" }] }]);
   });
 
-  test("as Black, by position and most frequent first", async () => {
-    const as = (moves) => ({ moves, color: "black" });
-    const { report } = await archiveOf([
-      as("1. e4 e5 2. Nf3 Nc6"), as("1. Nf3 e5 2. e4 d6"), as("1. e4 e5 2. Nf3 Nf6"), as("1. e4 e5 2. Nf3 d6"), as("1. e4 e5 2. Nf3 d5"), as("1. e4 c5"), as("1. e4 d5"),
-    ]);
-    const { gaps } = await report("black");
-    expect(gaps.map(({ path, games, responses }) => [text(path), games, responses.map((move) => [move.san, move.games])])).toEqual([
-      ["e4", 6, [["e5", 4], ["c5", 1], ["d5", 1]]], ["e4 e5 Nf3", 5, [["d6", 2], ["Nc6", 1], ["Nf6", 1], ["d5", 1]].sort()],
-    ].map(([path, games, moves]) => [path, games, moves.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))]));
+  test("includes move one and move ten, stops before move eleven", async () => {
+    const moves = "1. a3 a6 2. b3 b6 3. c3 c6 4. d3 d6 5. e3 e6 6. f3 f6 7. g3 g6 8. h3 h6 9. a4 a5 10. b4 b5 11. c4";
+    const { report } = await archiveOf([1, 1, 19, 19, 21, 21].map((ply) => ({ moves, cps: [...Array(ply).fill(0), -110] })));
+    const { weaknesses, depth } = await report();
+    expect(depth).toMatchObject({ affected: 4, median: 5.5 });
+    expect(weaknesses).toMatchObject([{ ply: 0, path: [], responses: [{ san: "a3" }] }, { ply: 18 }]);
+  });
+
+  test("separate score signal excludes its own sample and respects filters and minimums", async () => {
+    const { report } = await archiveOf(Array.from({ length: 30 }, (_, i) => ({
+      moves: i < 10 ? "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 d6 5. O-O" : "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 Be7 5. Bg5",
+      result: i < 4 || (i >= 10 && i < 21) ? "1-0" : "0-1",
+    })));
+    expect((await report()).weaknesses).toMatchObject([{ kind: "score", ply: 8, score: 40, baseline: 55, others: 20, games: 10 }]);
+    expect((await report("white", { last_games: 29 })).weaknesses).toEqual([]);
+    expect(await report("white", { result: "loss" })).toMatchObject({ judged_by_score: false, weaknesses: [] });
   });
 });
 

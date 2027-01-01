@@ -1,0 +1,83 @@
+# Opening analysis and repertoire roadmap
+
+Two questions should be easy to answer from any board.
+
+- What do I want to play against each reply?
+- Where does my play first go wrong, and what can I do about it?
+
+## 1. Opening weaknesses
+
+Retire the rule that three different answers imply a weakness. Several sound
+plans can be an intentional choice. Keep these signals separate.
+
+- **Recurring early mistake** — find the first costly decision by the player
+  in each analyzed opening. Group by position across move orders. Show the
+  move number, frequency, loss, sample and an example before the mistake.
+  A repeated single move qualifies. Don't blame every position on the way.
+- **Low score** — compare against other games of the same color and speed.
+  Show both sample sizes. A low score can come from later play. Suppress
+  comparisons under result filters. Refine with opponent strength, confidence
+  intervals and recent form as samples grow.
+- **Preparation** — distinguish a frequent unanswered reply, a forgotten plan,
+  and a first mistake just beyond preparation. No plan is a coverage question.
+  Several sound choices need no warning.
+- **Clock and recall** — flag repeated long thinks or failed recall separately
+  from evaluation drops. Prioritize by exposure, severity, earliness, recency
+  and confidence. Offer review, preparation and practice at the exact board.
+
+## 2. Guided builder
+
+Make **Build repertoire** visible in Openings. Keep the board playable, with
+Back, Reset and Explore available. For White, pick a first move such as 1.e4.
+For Black, start with White's first moves. Show the opponent's replies ordered
+by personal frequency and supplement them with strong Stockfish candidates,
+including replies never faced. Keep book variation counts, game frequencies
+and engine evidence distinct. Show coverage weighted by recorded replies.
+
+For each position, choose a main move and up to two preferred alternatives.
+Offer an engine pick, style matches and personal experience, with reasons and
+sample sizes. Allow any legal move. Save immediately, preserve notes, existing
+choices and recall history, and accept all saved moves in practice. Use the same
+position key across transpositions. Offer **Next reply** to work across the
+opening, **Continue** to go deeper, and a way to resume later.
+
+Later, allow explicit style goals, practical or surprise options and a preview
+of the plans and typical positions after each candidate. Don't infer style
+from a handful of games or claim a short search proves a move best.
+
+## 3. Save from any board
+
+Save a single choice or a whole variation from Games, Explore, Review and
+Puzzles. Preview which decisions will change, keep the selected side explicit
+and preserve the original game, training result and return position. Mark
+prepared moves, deviations and the end of preparation in the game viewer.
+Link Insights directly to the relevant decision.
+
+## 4. Depth and execution
+
+Show typical move numbers for first departure, first slowdown and first
+significant mistake separately. Include games without an event in the
+denominator and distinguish incomplete analysis. Track evaluation and the
+share of playable positions at moves 5, 10 and 15 by line and over time.
+Offer game examples, including quiet mistakes. Link these to Trends.
+
+## 5. Repertoire health and practice
+
+Keep coverage, recall, engine quality, depth, execution beyond preparation
+and adjusted results visible separately. Let the player switch between
+Explore, Build, Train and Analyze with the same position. On phones put the
+board and next action first and collapse detailed evidence.
+
+Build on existing recall scheduling, opponent sampling and practice beyond
+the saved line. Add drills for surprises, repairing weaknesses and explaining
+plans. Feed selected decisions into Daily, Review and Puzzles without counting
+free exploration as a graded attempt. Recheck in later games to show progress.
+
+## Longer term
+
+Support comparing and migrating repertoires, finding shared positions and
+estimating memory burden, opponent-specific preparation, middlegame structure
+fit, engine rechecks and a searchable personal opening encyclopedia. Test
+understanding separately from memorization. Keep data local and portable.
+
+See the [web guide](README.md) for the features available today.

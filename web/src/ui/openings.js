@@ -1,4 +1,4 @@
-// The Openings tab: the tree of moves on a board of its own, repertoire gaps and traps.
+// The Openings tab: the tree of moves on a board of its own, weaknesses and traps.
 
 import { drawBoard } from "./board.js";
 import { offerExplore } from "./explore.js";
@@ -244,11 +244,11 @@ function renderTree() {
   if (hadFocus) $("tree-moves").querySelector("button").focus({ preventScroll: true });
 }
 
-// --- Gaps and traps --------------------------------------------------------
+// --- Weaknesses and traps -------------------------------------------------
 
 /** A line of moves that opens in the tree. */
 function lineButton({ root: start, path: moves }) {
-  const button = el("button", { type: "button", className: "open", textContent: lineText(moves), title: "Show this position in the tree" });
+  const button = el("button", { type: "button", className: "open", textContent: lineText(moves) || "Starting position", title: "Show this position in the tree" });
   button.addEventListener("click", guard(async () => {
     await goTo(moves, start);
     $("openings-view").scrollIntoView({ block: "start" });
@@ -257,23 +257,41 @@ function lineButton({ root: start, path: moves }) {
 }
 
 function renderReport(report) {
-  $("gaps-count").textContent = report.total.gaps;
+  $("gaps-count").textContent = report.total.weaknesses;
   $("traps-count").textContent = report.total.traps;
   const byResult = report.judged_by_score ? [] : [hint("You're filtering by result, so the scores here say nothing about how good a move is.")];
   const more = (shown, total) => (shown.length < total ? [hint(`The first ${shown.length} of ${total}.`)] : []);
 
-  $("gaps-content").replaceChildren(
-    hint("You played three or more responses here. Save the moves you intend to use, including any deliberate alternatives."),
-    ...byResult, ...report.gaps.map((gap) => el("section", { className: "gap" },
-      el("h3", {}, lineButton(gap), el("span", { className: "hint", textContent: ` ${games(gap.games)}, ${gap.responses.length} answers` }),
+  const { checked, standard, affected, median } = report.depth;
+  const issue = (item) => {
+    const mistake = item.kind === "mistake";
+    const evidence = mistake
+      ? `Your first costly move came here in ${item.games} of ${item.reached} analyzed games at this position. Average loss on those moves was ${item.loss} cp.`
+      : `You scored ${percent(item.score)} in ${games(item.games)} here, against ${percent(item.baseline)} in ${item.others} other ${item.speed} games. Later play may explain the difference.`;
+    return el("section", { className: "gap" },
+      el("h3", {}, lineButton(item)),
+      el("strong", { textContent: mistake ? "Recurring early mistake" : "Lower score at move 5" }),
+      hint(evidence),
+      el("div", { className: "bar" },
+        el("button", { textContent: "Open game", onclick: guard(() => page.openGame(item.game_id, item.ply)) }),
         el("button", { className: "suggest", textContent: "Prepare →", onclick: guard(async () => {
           mode = "repertoire";
-          await goTo(gap.path, gap.root);
+          await goTo(item.path, item.root);
           $("tree").scrollIntoView({ block: "start" });
         }) })),
-      table(["Your answer", "Games", "Win / draw / loss %", "Score", "CPL"], gap.responses.map((move) =>
-        el("tr", {}, ...cells(el("span", { className: "move", textContent: numbered(move, true) }), `${move.games} (${percent(move.share)})`, resultBar(move), percent(move.score), cpl(move.cpl))))))),
-    ...(report.gaps.length ? more(report.gaps, report.total.gaps) : [hint("None found: you answer your opponents' first moves consistently, or there are too few games to tell.")]));
+      table([mistake ? "Costly move" : "Your move", "Games", "Score", "Avg. CPL"], item.responses.map((move) =>
+        el("tr", {}, ...cells(numbered(move, true), move.games, percent(move.score), cpl(move.cpl))))));
+  };
+  $("gaps-content").replaceChildren(
+    el("strong", { textContent: checked
+      ? `Early mistakes in ${affected} of ${checked} analyzed games${median === null ? "" : ` · Median first mistake on move ${median}`}`
+      : "Use Analyze games to check your first 10 moves." }),
+    hint(`${checked} of ${games(standard)} from the usual starting position checked. We count your first loss of at least 100 cp or 10 percentage points in winning chances. A position appears after two such games.`),
+    ...(report.judged_by_score
+      ? [hint("Scores before your fifth move are flagged when at least 15 points below your other games of the same color and speed, with at least 10 games here and 20 elsewhere.")]
+      : byResult),
+    ...report.weaknesses.map(issue),
+    ...(report.weaknesses.length ? more(report.weaknesses, report.total.weaknesses) : [hint("No recurring mistakes or lower scores found with these filters and sample sizes.")]));
 
   const trapRow = (trap) => {
     const open = el("button", { type: "button", textContent: "Open game", title: `Against ${trap.opponent}, ${formatDate(trap.end_time)}` });

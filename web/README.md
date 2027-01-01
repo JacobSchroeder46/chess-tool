@@ -12,6 +12,18 @@ repetition, trends, and backups. Only here:
   your games, and Stockfish from the same position. Search by name or ECO,
   click through a line, or play a legal move on the board. Book counts measure
   named variations. **My games** has actual results and sample sizes.
+  See the [opening roadmap](OPENING_ROADMAP.md) for planned improvements.
+- **Openings → Opening weaknesses** checks your first ten moves in games
+  from the usual starting position. A loss of at least 100 centipawns or
+  10 percentage points of winning chances counts. The median is over games
+  with a mistake. A position appears when your first mistake occurred there
+  in at least two games. The table includes only those mistakes. Playing
+  several different moves is fine. **Open game** goes to the decision.
+  Separately, a position before your fifth move is flagged if your score
+  there in 10+ games is at least 15 percentage points below your other
+  games reaching that move (20+ of the same color and time class). Result
+  and scramble filters disable comparisons. Later play and opponent strength
+  can affect scores.
 - **Insights → Suggest** jumps to a book decision in the selected opening,
   weighting repeated evaluation losses and how often you reached the board.
   **Openings → For you** checks moves for the side you chose. It looks at
@@ -427,7 +439,7 @@ export a backup before and import it after.
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
-| `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
+| `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |
 | `src/core/habits.js` | Joint schedule heatmap, per-control fatigue curve and break-rule check. |
