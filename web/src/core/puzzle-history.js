@@ -39,9 +39,17 @@ export async function loadAttempts(archive, profile) {
 }
 
 /** Store an attempt made now. Returns all attempts, this one included. */
-export async function recordAttempt(archive, profile, position, result, time_taken_ms) {
-  await transact(archive.db, ["puzzle_history"], "readwrite",
-    (tx) => { tx.objectStore("puzzle_history").put({ profile, position, result, attempted_at: now(), time_taken_ms }); });
+export async function recordAttempt(archive, profile, position, result, time_taken_ms, daily) {
+  await transact(archive.db, ["puzzle_history"], "readwrite", async (tx) => {
+    const store = tx.objectStore("puzzle_history");
+    if (daily) {
+      const prior = await done(store.getAll(startingWith(profile, position)));
+      if ((prior.at(-1)?.attempted_at ?? null) !== daily.previous || (daily.test && prior.length)) {
+        throw new Error("This exercise has already been answered. Reopen today’s plan.");
+      }
+    }
+    store.put({ profile, position, result, attempted_at: now(), time_taken_ms, ...(daily?.test && { test: daily.test }) });
+  });
   return loadAttempts(archive, profile);
 }
 

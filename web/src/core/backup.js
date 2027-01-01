@@ -60,7 +60,8 @@ export async function exportUserData(archive, profile) {
     })),
     saved_filters: filters.map(({ name, params, saved_at }) => ({ name, params, saved_at })),
     puzzle_attempts: attempts.sort((a, b) => a.attempted_at - b.attempted_at)
-      .map(({ position, result, attempted_at, time_taken_ms }) => ({ position, result, attempted_at, time_taken_ms })),
+      .map(({ position, result, attempted_at, time_taken_ms, test }) =>
+        ({ position, result, attempted_at, time_taken_ms, ...(test && { test }) })),
     analyses: analyses.sort(byTime).map(({ game_id, pgn_sha256, engine, depth, created_at, capped, rows }) => ({
       ...address(game_id), pgn_sha256, engine, depth, created_at, capped,
       // Only what the engine said; the grades follow from it.
@@ -82,6 +83,7 @@ const CHECKS = {
   saved_filters: (item) => isText(item.name, 60) && item.name.trim() !== "" && isText(item.saved_at, 40)
     && typeof item.params === "object" && item.params !== null && Boolean(cleanFilters(item.params)),
   puzzle_attempts: (item) => isText(item.position, 120) && item.position !== "" && RESULTS.includes(item.result)
+    && (item.test === undefined || (isText(item.test, 40) && item.test.trim().length > 0))
     && Number.isFinite(item.attempted_at) && item.attempted_at > 0
     && (item.time_taken_ms === undefined || item.time_taken_ms === null || isWhole(item.time_taken_ms, 0, 1e12)),
   analyses: (item) => isTextOrNull(item.url, 500) && isTextOrNull(item.uuid, 100) && isText(item.pgn_sha256, 64)
@@ -163,6 +165,7 @@ export async function importUserData(archive, profile, data) {
         continue;
       }
       store.put({ ...row, profile });
+      if (row.kind === "seen") continue;
       const field = row.kind === "set" ? "sets" : "labels";
       counts[field] = (counts[field] ?? 0) + 1;
     }
@@ -214,10 +217,10 @@ export async function importUserData(archive, profile, data) {
       store.put({ profile, key: name.toLowerCase(), name, params, saved_at: item.saved_at });
       counts.saved_filters++;
     }
-    for (const { position, result, attempted_at, time_taken_ms = null } of data.puzzle_attempts) {
+    for (const { position, result, attempted_at, time_taken_ms = null, test } of data.puzzle_attempts) {
       const store = tx.objectStore("puzzle_history");
       if (await done(store.getKey([profile, position, attempted_at]))) continue;
-      store.put({ profile, position, result, attempted_at, time_taken_ms });
+      store.put({ profile, position, result, attempted_at, time_taken_ms, ...(test && { test }) });
       counts.puzzle_attempts++;
     }
     for (const run of analyses) {

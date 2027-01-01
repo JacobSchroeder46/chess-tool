@@ -55,7 +55,7 @@ export class Archive {
     this.db = db;
     this.onChange = onChange;
     this.lists = new Map(); // profile -> promise of its games, to filter without reading them again
-    this.computed = { summaries: new Map(), lines: new Map() }; // profile -> what compute() found last time
+    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map() }; // profile -> what compute() found last time
   }
 
   /** Forget the games in memory, because the database has changed. */

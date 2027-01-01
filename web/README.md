@@ -96,6 +96,35 @@ repetition, trends, and backups. Only here:
   with the same tolerance as puzzle grading. Each search has a time limit.
   Rechecking leaves the original analysis, attempts and schedule intact.
 
+## Today’s training
+
+Open **Review** and pick 5, 10 or 20 positions. The goal is remembered for
+this browser and profile. Progress is calculated from recorded puzzle attempts,
+opening recall and rated saved reviews across the whole profile. Each board
+counts once per local day, even with multiple routes or attempts. Game filters
+still apply to the saved review list below the plan.
+
+**Start** mixes due and new work. Use the board or type a move, then compare
+the lines or move on. Opening decisions accept every saved choice. Rate a
+saved review to finish it. The plan updates when you return to Review.
+
+When possible, the plan sets aside another example of a practiced tactical
+theme for at least 24 hours after the first scored attempt. A **Delayed test**
+hides the theme, previous move and solution until the first guess or reveal.
+Positions in saved reviews or the repertoire, earlier attempts and puzzles
+already opened since exposure tracking began are ineligible. The Puzzles tab
+remains unrestricted. The app cannot detect prior study outside the site.
+
+**How am I improving?** separates practice, delayed tests and later decisions
+in analyzed standard games. The report picks one theme per position using
+the engine move’s geometry. Puzzle theme overrides can change the practice
+group. Click a theme’s game examples to inspect the evidence. Positions
+already attempted before the game are excluded from the game score. A move
+counts as good if it keeps a forced mate when present and loses at most 50
+centipawns or less than 2.5 percentage points of estimated winning chances.
+This includes sound alternatives. A higher ratio by itself does not establish
+that training caused an improvement.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
@@ -109,6 +138,8 @@ games. Completed Stockfish rounds travel with their recall attempts. A newer
 repertoire record takes precedence for the same position.
 Puzzle sets and personal labels merge by latest edit. A saved position becomes
 playable when a matching analyzed puzzle is available under the current filters.
+Backups include delayed test results and the positions opened for puzzle
+practice. Older backups have no record of unscored exposure.
 Analyses require matching game revisions. Reviews from changed revisions
 can be reattached explicitly at a matching board. There is no cloud sync.
 

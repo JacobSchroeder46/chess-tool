@@ -32,6 +32,30 @@ function fixtures() {
   };
 }
 
+function dailyFixtures() {
+  const analyses = [];
+  const files = ["Nc6", "a6", "b6"].map((move, i) => {
+    const url = "https://www.chess.com/game/live/" + (9870 + i);
+    const pgn = [
+      '[Event "Live Chess"]', '[Site "Chess.com"]', '[White "Tactics"]', '[Black "Rival"]', '[Result "1-0"]',
+      '[UTCDate "2026.03.04"]', '[UTCTime "13:16:25"]', '[TimeControl "180"]', `[Link "${url}"]`, "",
+      `1. e4 e5 2. Bc4 ${move} 3. Qh5 Nf6 4. ${i === 2 ? "Qxf7#" : "Nc3"} 1-0`,
+    ].join("\n");
+    const scores = Array.from({ length: 8 }, () => [0, null, null, null]);
+    scores[6] = [null, 1, "h5f7", "Qxf7#"];
+    analyses.push({ url, pgn_sha256: createHash("sha256").update(pgn).digest("hex"), engine: "fixture",
+      depth: 12, created_at: new Date().toISOString(), capped: 0, scores });
+    return pgn;
+  });
+  const position = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq -";
+  const backup = { format: "chess-archive-user-data", version: 1, games: [], saved_filters: [], analyses,
+    puzzle_attempts: [{ position, attempted_at: Date.UTC(2026, 0, 1) / 1000, result: "failed", time_taken_ms: 2000 }] };
+  return {
+    games: { name: "mate.pgn", mimeType: "text/plain", buffer: Buffer.from(files.join("\n\n")) },
+    backup: { name: "mate.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) },
+  };
+}
+
 async function check(page) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -208,6 +232,64 @@ async function check(page) {
   await wait("#puzzles-text", "Shuffled");
   assert.doesNotMatch(await get("#puzzle-about").innerText(), /You played/);
   await wait("#puzzle-progress", "4 first tries");
+  await click("#tab-review");
+  await wait("#daily-mix", "new puzzles");
+  await page.selectOption("#daily-goal", "5");
+  await wait("#daily-count", "of 5 positions");
+  await click("#daily-start");
+  await wait("#daily-prompt", "White to move");
+  await click("#daily-board [data-square=d2]");
+  await click("#daily-board [data-square=d4]");
+  await wait("#daily-feedback", "Correct");
+  await click("#daily-compare");
+  await wait("#lesson-branches", "Saved best");
+  await click("#lesson-close");
+  await get("#daily-next:enabled").waitFor();
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-daily.png" });
+  while (await get("#daily-next").innerText() === "Next") {
+    await click("#daily-next");
+    await click("#daily-reveal");
+    await wait("#daily-feedback", "Answer revealed");
+    await get("#daily-next:enabled").waitFor();
+  }
+  await click("#daily-next");
+  await wait("#daily-mix", "Daily goal reached");
+  await page.reload();
+  await click("#tab-review");
+  await wait("#daily-count", "5 of 5 positions");
+  await click("#daily-details summary");
+  await wait("#daily-report", "tactical theme");
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-today.png" });
+  await click("#show-new");
+  await create("Tactics");
+  await wait("#daily-count", "0 of 10");
+  const daily = dailyFixtures();
+  await click("#show-import");
+  await page.setInputFiles("#pgn-form input[type=file]", daily.games);
+  await click("#pgn-form button");
+  await wait("#count", "3 games");
+  await click("#show-backup");
+  await page.setInputFiles("#backup-form input[type=file]", daily.backup);
+  await click("#backup-form button:not([type=button])");
+  await wait("#daily-mix", "delayed test");
+  await click("#show-backup");
+  await click("#daily-start");
+  await wait("#daily-heading", "Delayed test");
+  assert.doesNotMatch(await get("#daily-dialog").innerText(), /Mate|Qxf7/);
+  await get("#daily-form input").fill("Qxf7#");
+  await click("#daily-form button.primary");
+  await wait("#daily-feedback", "Delayed test · Mate");
+  await wait("#daily-tally", "1 of 10");
+  await click("#daily-close");
+  await click("#daily-details summary");
+  await wait("#daily-report", "1/1");
+  await wait("#daily-report", "1/2");
+  await click("#daily-report summary");
+  await wait("#daily-report", "previously practiced");
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-skills.png" });
+  await get("#daily-report button").first().click();
+  await get("#scrub").waitFor();
+  assert.equal(await get("#scrub").inputValue(), "6");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
 }
@@ -221,7 +303,7 @@ try {
   await page.goto(server.resolvedUrls.local[0]);
   try { await check(page); }
   catch (error) {
-    console.error(await page.locator("#message, #lesson-summary, #lesson-status, #set-feedback, #organize-feedback").allTextContents());
+    console.error(await page.locator("#message, #daily-feedback, #daily-mix, #daily-report, #lesson-status, #set-feedback, #organize-feedback").allTextContents());
     throw error;
   }
   console.log("Puzzle browser checks passed.");

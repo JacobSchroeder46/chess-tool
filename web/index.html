@@ -165,6 +165,25 @@
       <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1">Review</button>
     </div>
     <div id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <section id="daily" aria-labelledby="daily-title">
+        <div class="bar">
+          <h2 id="daily-title">Today’s training</h2><span class="spacer"></span>
+          <select id="daily-goal" aria-label="Daily position goal">
+            <option value="5">5 positions</option><option value="10" selected>10 positions</option><option value="20">20 positions</option>
+          </select>
+        </div>
+        <progress id="daily-progress" aria-label="Today’s progress" max="10" value="0"></progress>
+        <div class="bar">
+          <strong id="daily-count" class="spacer" role="status"></strong>
+          <button class="primary" id="daily-start" disabled>Start</button>
+        </div>
+        <p id="daily-mix" class="hint"></p>
+        <details id="daily-details">
+          <summary>How am I improving?</summary>
+          <div id="daily-report"></div>
+          <p class="hint">Today counts distinct boards across this profile and resets at local midnight. Delayed tests use a different puzzle at least 24 hours after practicing a theme. They exclude recorded attempts and previously opened puzzles tracked here or restored from a backup.</p>
+        </details>
+      </section>
       <div id="review-editor" hidden>
         <div class="bar"><h2 id="review-position"></h2><span class="spacer"></span><span class="hint" role="status" id="study-status"></span></div>
         <div id="review-path" class="bar"></div>
@@ -568,6 +587,21 @@
   <div id="recall-checks"></div>
   <div id="recall-actions" class="bar"></div>
   <p class="hint" id="recall-count"></p>
+</dialog>
+<dialog id="daily-dialog" aria-labelledby="daily-heading">
+  <div class="bar"><h2 id="daily-heading">Today’s training</h2><span class="spacer"></span><button id="daily-close">Close</button></div>
+  <p id="daily-prompt"></p>
+  <div id="daily-board" class="board" role="img"></div>
+  <form id="daily-form" class="bar">
+    <input aria-label="Your move" placeholder="Nf3 or g1f3" maxlength="12" autocomplete="off" required>
+    <button class="primary">Play</button><button type="button" id="daily-reveal">Reveal</button>
+  </form>
+  <p id="daily-feedback" role="status"></p>
+  <div class="bar" id="daily-actions" hidden>
+    <button id="daily-compare">Compare lines</button><span class="spacer"></span>
+    <button class="primary" id="daily-next">Next</button>
+  </div>
+  <p class="hint" id="daily-tally"></p>
 </dialog>
 <dialog id="blind" aria-labelledby="blind-heading">
   <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>

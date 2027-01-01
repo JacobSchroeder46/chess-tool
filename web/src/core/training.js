@@ -18,6 +18,7 @@ function position(value) {
 
 export function cleanTraining({ kind, id, name, positions, themes, difficulty, updated }) {
   if (!Number.isSafeInteger(updated) || updated < 1 || updated >= 8.64e15) invalid();
+  if (kind === "seen") return { kind, id: position(id), updated };
   if (kind === "set") {
     if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id) || typeof name !== "string" ||
         !name.trim() || name.length > 64 || !Array.isArray(positions)) invalid();
@@ -33,7 +34,18 @@ export async function trainingData(archive, profile) {
     (tx) => done(tx.objectStore("training").getAll(startingWith(profile))));
   const sets = rows.filter((r) => r.kind === "set").sort((a, b) => a.name.localeCompare(b.name));
   const labels = new Map(rows.filter((r) => r.kind === "label").map((r) => [r.id, r]));
-  return { sets, labels };
+  const seen = new Set(rows.filter((r) => r.kind === "seen").map((r) => r.id));
+  return { sets, labels, seen };
+}
+
+// Remember exposure even when a guided or abandoned exercise had no score.
+export function markSeen(archive, profile, id) {
+  return transact(archive.db, ["training"], "readwrite", async (tx) => {
+    const store = tx.objectStore("training");
+    if (await done(store.getKey([profile, "seen", id]))) return false;
+    store.put({ profile, kind: "seen", id: position(id), updated: Date.now() });
+    return true;
+  });
 }
 
 export function editTraining(archive, profile, change) {

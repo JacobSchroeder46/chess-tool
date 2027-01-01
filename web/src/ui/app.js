@@ -9,6 +9,7 @@ import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { renderInsights } from "./insights.js";
 import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
+import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
 import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
 import { createBook } from "./book.js";
@@ -802,7 +803,13 @@ function showView(name) {
   if (name === "review") study.position();
 }
 
-const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends, review: () => study.inbox() };
+const daily = setupDaily({ profile: () => profile, study, stopPlaying, openGame: async (id, ply) => {
+  showView("games");
+  await openGame(id, ply);
+  $("board").scrollIntoView({ block: "start" });
+} });
+const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends,
+  review: () => Promise.all([study.inbox(), daily.refresh()]) };
 
 // The list is always loaded: its count and download belong to the filter, not to a tab.
 const loadView = () => Promise.all([loadGames(), views[view]()]);
@@ -883,9 +890,10 @@ $("session-gap").addEventListener("change", guard(async () => {
 
 setupLive({ redraw: renderEval, follow, arrow(move) { arrow = move; renderBoard(); } });
 initStudy({
+  planChanged: () => daily.refresh().catch(showError),
   state: () => ({ game, profile, ply, line, flipped, beforePractice, practice: practice(), view }),
   openGame, branch, filters: filterParams, saveFile, renderBoard, renderEval, renderMoves, stopPlaying,
-  review: () => { showView("review"); return study.inbox(); },
+  review: () => { showView("review"); return views.review(); },
 });
 $("move-form").addEventListener("submit", guard(async () => {
   const input = $("move-form").elements.move;

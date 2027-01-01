@@ -196,6 +196,14 @@ try {
   await page.keyboard.press("Escape");
   await wait("#rep-stats", "0/2 recalled");
   await wait("#rep-follow-title", blackMoves + " move");
+  await click("#tab-review");
+  await wait("#daily-mix", "opening recall");
+  await click("#daily-start");
+  await wait("#daily-heading", "Opening recall");
+  await click("#daily-reveal");
+  await wait("#daily-feedback", "Prepared");
+  await click("#daily-close");
+  await wait("#daily-count", "4 of 10");
   assert.deepEqual(errors, []);
   console.log("Repertoire browser checks passed.");
 } catch (error) {

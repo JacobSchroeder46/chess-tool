@@ -294,7 +294,7 @@ export async function puzzles(archive, profile, params, status = "all", limit = 
  * Given the time the answer took, it is recorded in the puzzle's history. The page
  * does that for the first answer only: trying again right away is practice.
  */
-export async function checkGuess(archive, profile, { gameId, ply, guess, timeTaken = null, expectedPosition }, createEngine, seconds) {
+export async function checkGuess(archive, profile, { gameId, ply, guess, timeTaken = null, expectedPosition, daily }, createEngine, seconds) {
   if (timeTaken !== null && !(Number.isInteger(timeTaken) && timeTaken >= 0)) throw new Error("The time taken should be in milliseconds");
   const { pgn } = await archive.gameRecord(profile, gameId);
   const run = await archive.deepestRun(gameId);
@@ -303,11 +303,12 @@ export async function checkGuess(archive, profile, { gameId, ply, guess, timeTak
     throw new Error("There is no such puzzle any more. Refresh the list.");
   }
   const { position, ...result } = await judge(readBoards(pgn), ply, guess, before, played, run.depth, createEngine, seconds);
-  if (expectedPosition && (result.correct || guess === null)) result.themes = motifs(before.position, before.best_move_uci);
+  if (daily) result.best = before.best_line.split(" ")[0];
+  if (expectedPosition && (daily || result.correct || guess === null)) result.themes = motifs(before.position, before.best_move_uci);
   if (timeTaken !== null) {
     const outcome = result.correct ? "solved" : guess === null ? "revealed" : "failed";
     const label = expectedPosition && await archive.get("training", [profile, "label", position]);
-    const attempts = await history.recordAttempt(archive, profile, position, outcome, timeTaken);
+    const attempts = await history.recordAttempt(archive, profile, position, outcome, timeTaken, daily);
     if (expectedPosition) result.level = label?.difficulty || personalLevels(attempts).get(position);
     result.state = history.puzzleStates(attempts).get(position);
     result.progress = history.progress(attempts);

@@ -116,7 +116,7 @@ export function dueAt({ attempts }) {
 export function repertoireList(archive, profile, color) {
   return transact(archive.db, ["repertoire"], "readonly", async (tx) => {
     const rows = await done(tx.objectStore("repertoire").getAll(startingWith(profile)));
-    return rows.filter((r) => r.color === color).map((r) => ({ ...r, due: dueAt(r) }))
+    return rows.filter((r) => !color || r.color === color).map((r) => ({ ...r, due: dueAt(r) }))
       .sort((a, b) => a.due - b.due || a.path.length - b.path.length || b.updated - a.updated);
   });
 }

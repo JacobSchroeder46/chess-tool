@@ -3,6 +3,7 @@ import { core } from "./core.js";
 import { $, capital, el, hint } from "./dom.js";
 
 // Keep the puzzle board untouched while comparing alternative continuations.
+export let openLesson;
 export function setupLesson(board) {
   let current, request = 0;
   const dialog = $("lesson");
@@ -81,8 +82,10 @@ export function setupLesson(board) {
     const game = board.game();
     if (!game?.over) return;
     const { game_id, ply, position, color } = game.puzzle;
-    current = { profile: board.profile(), color, flipped: color === "black",
-      puzzle: { gameId: game_id, ply, position, guess: game.firstGuess } };
+    openLesson(board.profile(), color, { gameId: game_id, ply, position, guess: game.firstGuess });
+  };
+  openLesson = (profile, color, puzzle) => {
+    current = { profile, color, flipped: color === "black", puzzle };
     $("lesson-body").hidden = true;
     dialog.showModal();
     load(false);

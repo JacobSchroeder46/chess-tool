@@ -12,7 +12,8 @@ import { openingReport, openingTree } from "./openings.js";
 import { editRepertoire, laterDecisions, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
-import { editTraining, trainingData } from "./training.js";
+import { editTraining, markSeen, trainingData } from "./training.js";
+import { dailyPlan, skillReport } from "./daily.js";
 import { puzzleHint, puzzleLesson } from "./lesson.js";
 
 const MAX_BATCH = 500;
@@ -37,6 +38,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const advisor = new LiveAnalysis(createEngine);
   const coach = new LiveAnalysis(createEngine);
   let lessonRequest = 0;
+  let exercise, dailyRequest = 0;
   let request = 0;
 
   const analysisStatus = async (profile, id) => {
@@ -117,6 +119,50 @@ export function createService({ db, createEngine, exclusively, onChange, network
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
       puzzleSelection: (profile, params, status, theme, options) => puzzleSelection(archive, profile, params, status, theme, options),
       editTraining: (profile, change) => editTraining(archive, profile, change),
+      markSeen: (profile, key) => markSeen(archive, profile, key),
+      skillReport: (profile) => skillReport(archive, profile),
+      dailyPlan: async (profile, goal) => {
+        const { next, ...summary } = await dailyPlan(archive, profile, goal);
+        return { ...summary, next: next?.type ?? null };
+      },
+      beginDaily: async (profile, goal) => {
+        const id = ++dailyRequest;
+        exercise = null;
+        const { next } = await dailyPlan(archive, profile, goal);
+        if (!next || id !== dailyRequest) return null;
+        if (next.study) return { type: next.type, study: next.study };
+        let fen = next.key, chess960 = false;
+        if (next.type !== "opening") {
+          const [page] = await puzzlePage(archive, profile, [{ game_id: next.gameId, ply: next.ply, position: next.key }]);
+          fen = page.fens.at(-1);
+          chess960 = page.chess960;
+          const fresh = await markSeen(archive, profile, next.key);
+          if (next.test && !fresh) throw new Error("This puzzle was just opened. Refresh your plan.");
+        }
+        if (id !== dailyRequest) return null;
+        exercise = { id, profile, next };
+        return { type: next.type, id, fen, chess960 };
+      },
+      answerDaily: async (profile, id, guess, timeTaken) => {
+        const item = exercise;
+        if (!item || item.profile !== profile || item.id !== id || item.busy) throw new Error("Reopen today’s plan.");
+        item.busy = true;
+        const { next } = item;
+        try {
+          if (next.type === "opening") {
+            const row = await archive.get("repertoire", [profile, next.key]);
+            const { result } = await editRepertoire(archive, profile, { ...next, kind: "answer", uci: guess });
+            return { correct: result.hit, choices: row.choices };
+          }
+          const { gameId, ply, key: position, previous, test } = next;
+          const result = await checkGuess(archive, profile,
+            { gameId, ply, guess, expectedPosition: position, timeTaken, daily: { previous, test } }, createEngine, SECONDS_PER_POSITION);
+          return { ...result, test, lesson: { gameId, ply, position, guess } };
+        } catch (error) {
+          item.busy = false;
+          throw error;
+        }
+      },
       puzzleLabels: async (profile, position) => {
         const { sets, labels } = await trainingData(archive, profile);
         return { label: labels.get(position), sets: sets.map(({ id, name, positions }) =>

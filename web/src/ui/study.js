@@ -67,7 +67,10 @@ function store(study, remove = false) {
       $("study-save").textContent = "Open review";
       if (!remove && page.state().view === "review" && pending === 1) renderDetails();
     }
-    if (index < 0 || remove) page.renderMoves();
+    if (index < 0 || remove) {
+      page.renderMoves();
+      if (page.state().view === "review") page.planChanged();
+    }
     if (remove) { active = null; position(); page.renderBoard(); }
     if (page.state().view === "review" && pending === 1) return inbox();
   }, (error) => {
@@ -253,7 +256,7 @@ function toggleDraw(on) {
 }
 
 export const study = {
-  position, inbox, flush: () => writes, writing: () => pending > 0,
+  position, inbox, visit, flush: () => writes, writing: () => pending > 0,
   leave(reset = false) {
     if (!page) return;
     pinned = active = rightStart = null;

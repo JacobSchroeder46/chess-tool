@@ -113,6 +113,10 @@ try {
   }
   await page.reload();
   await click("#tab-review");
+  await wait("#daily-mix", "1 saved review");
+  await click("#daily-start");
+  await wait("#blind-prompt", "White to move");
+  await click("#blind-close");
   await click("#review-list .study-open");
   await wait("#review-position", "d4 Nf6");
   await get("#board .arrow").waitFor();
@@ -133,6 +137,7 @@ try {
   await click("#blind-grade [data-rating=good]");
   await get("#blind").waitFor({ state: "hidden" });
   await wait("#review-list", "Next");
+  await wait("#daily-count", "1 of 10");
   await wait("#review-attempts", "Replay drill");
   await click("#review-attempts button");
   await click("#next");

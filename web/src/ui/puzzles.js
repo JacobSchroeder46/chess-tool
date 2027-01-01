@@ -16,6 +16,11 @@ let request = 0, pageRequest = 0, coverageRequest = 0;
 // Returning through a different filter or page is still practice until the
 // next scheduled review. Keep this local to the current profile and visit.
 const recorded = new Map();
+export function noteDailyAttempt(profile, position, due) {
+  if (board.profile() !== profile) return;
+  recorded.set(position, due);
+  if (session && board.game()?.puzzle?.position === position) board.game().recorded = true;
+}
 
 export function resetPuzzles() {
   request++;
@@ -259,6 +264,7 @@ function openPuzzle(p) {
     white: p.white, black: p.black, time_class: p.time_class, has_clk: true, variant: "chess", chess960: p.chess960, analysis: null, index: null,
   });
   if (!opened) return;
+  core("markSeen", board.profile(), p.position).catch(showError);
   session.started = true;
   training.opened();
   $("puzzle-title").textContent = `Find the best move for ${capital(p.color)}`;
