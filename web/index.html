@@ -315,6 +315,14 @@
               <div><h2 id="rep-heading"></h2><p id="rep-stats" class="hint"></p></div>
               <span class="spacer"></span><button id="rep-train" class="primary">Train</button>
             </div>
+            <details id="rep-coverage" hidden>
+              <summary id="rep-summary">Opening deviations</summary>
+              <div id="rep-departures"></div>
+              <details id="rep-past">
+                <summary>Compare all games with today’s plan</summary>
+                <div id="rep-historical"></div>
+              </details>
+            </details>
             <section id="rep-position">
               <div class="bar"><strong id="rep-turn"></strong><span class="spacer"></span><button id="rep-here">Train here</button></div>
               <p class="hint" id="rep-played"></p>
@@ -334,10 +342,6 @@
               <summary id="rep-follow-title">Beyond the repertoire</summary>
               <div id="rep-later"></div>
               <div id="rep-rounds"></div>
-            </details>
-            <details id="rep-coverage" hidden>
-              <summary>Compare with my games</summary>
-              <div id="rep-departures"></div>
             </details>
             <p class="hint">Any saved move counts for recall. Follow the replies to the end of your line to play three more moves against Stockfish. These are scored separately.</p>
           </div>
@@ -528,6 +532,8 @@
             <p id="practice-note" class="hint" hidden>Your queued Stockfish analysis is paused and goes on when you exit.</p>
           </div>
           <p id="meta" class="full-game"></p>
+          <div id="game-plan" class="full-game" hidden></div>
+          <div class="bar full-game"><button id="game-save-plan" hidden>Save to repertoire</button><span id="game-plan-result" class="hint" role="status"></span></div>
           <p id="notice" class="hint full-game" hidden></p>
           <div id="line" class="line full-game" hidden><span id="line-text"></span> <button id="end-line">Back to game</button></div>
           <div id="top-lines" class="full-game" hidden>
@@ -613,9 +619,18 @@
         <button>Play</button>
       </form>
       <p class="error" id="explore-error" role="alert"></p>
+      <div class="bar"><button id="explore-save-plan" hidden>Save to repertoire</button><span id="explore-plan-result" class="hint" role="status"></span></div>
       <p id="explore-context" class="hint"></p>
     </div>
   </div>
+</dialog>
+<dialog id="save-plan" aria-labelledby="save-plan-title">
+  <div class="bar"><h2 id="save-plan-title" class="spacer">Save to repertoire</h2><button id="save-plan-close">Cancel</button></div>
+  <div class="bar"><label>Play as <select id="plan-side"><option value="white">White</option><option value="black">Black</option></select></label></div>
+  <p id="plan-preview"></p>
+  <p class="hint">New moves become alternatives where you already have a plan. Your main moves, notes and training history stay intact.</p>
+  <div class="bar"><button class="primary" id="plan-single"></button><button id="plan-line"></button></div>
+  <p id="plan-error" class="error" role="alert"></p>
 </dialog>
 <dialog id="lesson" aria-labelledby="lesson-title">
   <div class="bar"><h2 id="lesson-title">Compare lines</h2><span class="spacer"></span><button id="lesson-close">Close</button></div>

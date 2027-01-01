@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { INITIAL_FEN } from "chessops/fen";
 import { parsePgn } from "chessops/pgn";
-import { chooseReply, dueAt, playHistory, repertoirePgn, replyPlan } from "../src/core/repertoire.js";
+import { chooseReply, dueAt, planMatcher, playHistory, repertoirePgn, replyPlan } from "../src/core/repertoire.js";
 import { gradeGame } from "../src/core/quality.js";
 import { readBoards } from "../src/core/pgn.js";
 import { legalMoves } from "../src/core/legal.js";
@@ -147,14 +147,80 @@ it("compares games with all saved choices and counts only the first deviation pe
   const file = new Blob([games.map((moves, i) => chesscomRecord(i + 1, undefined, { moves }).pgn).join("\n\n")]);
   await imported("importPgn", "Tester", file);
   const save = (uci, path = "") => core("editRepertoire", "tester", { ...route, kind: "save", uci, path });
-  const compare = () => core("repertoireReport", "tester", "white", {});
+  const compare = () => core("repertoireReport", "tester", "white", {}, true);
   await save("d2d4");
   await save("b1c3", "e2e4 c7c5");
+  expect(await core("repertoireReport", "tester", "white", {})).toEqual({ reached: 0, outside: 0, examples: [] });
   expect(await compare()).toMatchObject({ reached: 3, outside: 2, examples: [{ san: "e4", count: 2, ply: 0 }] });
   await save("e2e4");
   expect(await compare()).toMatchObject({ reached: 3, outside: 1, examples: [{ san: "Nf3", count: 1, ply: 2 }] });
   await save("g1f3", "e2e4 c7c5");
   expect(await compare()).toEqual({ reached: 3, outside: 0, examples: [] });
+});
+
+it("checks the actual plan at game start, preserves alternatives and skips unknown or earlier starts", async () => {
+  const { core, imported, service } = await setUp();
+  const games = [1, 2, 3, 4, 5].map((n) => chesscomRecord(n, `2026-01-0${n}T12:01:00Z`, { moves: "1. d4 d5 2. Nf3" }).pgn);
+  await imported("importPgn", "Tester", new Blob([games.join("\n\n")]));
+  const at = (day) => Date.UTC(2026, 0, day, 12);
+  const data = await core("exportUserData", "tester");
+  data.repertoire = [{ ...route, choices: [{ uci: "e2e4", plan: "" }], updated: at(4) + 5, attempts: [],
+    versions: [{ at: at(2), moves: ["e2e4"] }, { at: at(3) + 1, moves: ["e2e4", "d2d4"] }, { at: at(4) + 5, moves: ["e2e4"] }] }];
+  await core("importUserData", "tester", data);
+  const report = () => core("repertoireReport", "tester", "white", {});
+  expect(await report()).toMatchObject({ reached: 3, outside: 2, examples: [{ count: 2, san: "d4", planned: ["e4"] }] });
+  const records = await service.archive.games("tester");
+  const game = (day) => core("studyGame", "tester", records.find((r) => r.start_time * 1000 === at(day)).id);
+  expect((await game(2)).decisions).toEqual([]);
+  expect((await game(3)).decisions).toMatchObject([{ ply: 0, prepared: false, planned: ["e4"] }]);
+  expect((await game(4)).decisions).toMatchObject([{ ply: 0, prepared: true, planned: ["e4", "d4"] }]);
+  const last = await game(5);
+  const match = planMatcher(await core("repertoire", "tester", "white"));
+  expect([...match({ ...last, start_time: null }, last.index)]).toEqual([]);
+  expect([...match({ ...last, color: "black" }, last.index)]).toEqual([]);
+  await core("editRepertoire", "tester", { ...route, kind: "also", uci: "d2d4" });
+  expect(await report()).toMatchObject({ outside: 2, examples: [{ acceptedNow: true, planned: ["e4"] }] });
+  expect(await core("repertoireReport", "tester", "white", { result: "loss" })).toMatchObject({ reached: 0 });
+});
+
+it("flags Black's decision across transpositions, once per position and regardless of the opponent's choices", async () => {
+  const { core, imported } = await setUp();
+  const moves = "1. Nf3 d5 2. d4 e6 3. Nc3 Nf6";
+  await imported("importPgn", "Tester", new Blob([chesscomRecord(1, undefined, { moves, white: "Rival", black: "Tester" }).pgn]));
+  const data = await core("exportUserData", "tester");
+  data.repertoire = [{ ...route, path: "d2d4 d7d5 g1f3", updated: 1, choices: [{ uci: "g8f6", plan: "" }], attempts: [] }];
+  await core("importUserData", "tester", data);
+  expect(await core("repertoireReport", "tester", "black", {})).toMatchObject({
+    outside: 1, examples: [{ ply: 3, san: "e6", planned: ["Nf6"] }],
+  });
+  expect(await core("repertoireReport", "tester", "white", {})).toMatchObject({ reached: 0 });
+});
+
+it("uses a conservative date for old records and keeps choice dates across practice, comments and backups", async () => {
+  const { core, list, edit } = await fixture();
+  const data = await core("exportUserData", "tester");
+  data.repertoire = [{ ...route, updated: 1000, choices: [{ uci: "e2e4", plan: "" }], attempts: [] }];
+  await core("importUserData", "tester", data);
+  await edit({ kind: "answer", updated: 1000, uci: "e2e4" });
+  await edit({ uci: "e2e4", plan: "Center" });
+  expect((await list())[0].versions).toEqual([{ at: 1000, moves: ["e2e4"] }]);
+  await edit({ kind: "also", uci: "d2d4" });
+  await edit({ kind: "main", uci: "d2d4" });
+  await edit({ kind: "remove", uci: "e2e4" });
+  const backup = await core("exportUserData", "tester", true);
+  const copy = await fixture();
+  await copy.core("importUserData", "tester", backup);
+  expect(await copy.list()).toEqual(await list());
+  expect((await list())[0].versions.map((v) => v.moves)).toEqual([["e2e4"], ["e2e4", "d2d4"], ["d2d4", "e2e4"], ["d2d4"]]);
+  backup.repertoire[0].versions[0].moves = ["e2e7"];
+  await expect(copy.core("importUserData", "tester", backup)).rejects.toThrow();
+});
+
+it("saves a variation for one side without adding the line that led to it", async () => {
+  const { edit, list } = await fixture();
+  await edit({ kind: "line", path: "e2e4 c7c5 g1f3 d7d6 d2d4", fromPly: 2 });
+  expect((await list()).map((r) => r.path)).toEqual(["e2e4 c7c5", "e2e4 c7c5 g1f3 d7d6"]);
+  expect(await list("black")).toEqual([]);
 });
 
 const sample = {

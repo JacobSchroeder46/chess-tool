@@ -14,7 +14,8 @@ import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
 import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
-import { exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { drillDecision, exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { offerSave, setupPlanSaver } from "./save-plan.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
 import { assistPuzzle, guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
@@ -276,6 +277,7 @@ async function loadGames() {
   $("count").textContent = `${total.toLocaleString()} ${total === 1 ? "game" : "games"}`;
   $("download").disabled = total === 0;
   $("games").replaceChildren(...games.map(gameRow));
+  if (games.length) refreshGamePlans().catch(showError);
   // These filters only know the games whose positions are indexed.
   const partial = facets.positions_indexed < facets.games && ["position", "endgame", "pieces_max"].some((name) => name in params);
   $("index-note").hidden = !partial;
@@ -295,6 +297,30 @@ async function loadGames() {
 function siteLink(g, text) {
   if (!/^https:\/\/((www\.)?chess\.com|lichess\.org)\//.test(g.url || "")) return "";
   return el("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", textContent: text });
+}
+
+let planRequest = 0;
+async function refreshGamePlans() {
+  const mine = ++planRequest, key = profile, shown = game;
+  const rows = [...$("games").rows].filter((row) => row.dataset.id);
+  const ids = rows.map((row) => Number(row.dataset.id));
+  if (shown?.id && !shown.puzzle) ids.push(shown.id);
+  if (!ids.length) return;
+  const byId = new Map(await core("gamePlans", key, ids));
+  if (mine !== planRequest || key !== profile) return;
+  rows.forEach((row, i) => {
+    row.querySelector(".plan-flag")?.remove();
+    const first = byId.get(ids[i])?.find((d) => !d.prepared);
+    if (!first) return;
+    const flag = el("button", { className: "plan-flag", textContent: "Off plan · " + first.san, title: "Review your first opening deviation" });
+    flag.onclick = guard((event) => { event.stopPropagation(); return openGame(ids[i], first.ply); });
+    row.cells[1].append(flag);
+  });
+  if (shown && game === shown && !shown.puzzle) {
+    game.decisions = byId.get(game.id) ?? [];
+    renderMoves();
+    renderGamePlan();
+  }
 }
 
 function gameRow(g) {
@@ -430,6 +456,9 @@ function renderMoves() {
       button.append(el("small", { className: "new", textContent: "new", title: "First position not in your earlier games" }));
     }
     const mark = MARKS[moveGrade(index + 1)];
+    const decision = game.decisions?.find((d) => d.ply === index);
+    if (decision) button.append(el("small", { className: decision.prepared ? "new" : "off-plan",
+      textContent: decision.prepared ? "✓" : "off plan", title: decision.prepared ? "In your saved plan" : "Outside your plan when this game started" }));
     if (game.studies?.some((s) => s.ply === index + 1)) button.append(el("small", { textContent: "◆", title: "Saved for review" }));
     if (mark) button.append(el("small", { className: "mark", textContent: mark }));
     button.title = [describeGrade(index + 1), move.spent !== null ? `Took ${formatClock(move.spent)}` : ""].filter(Boolean).join(". ");
@@ -464,6 +493,30 @@ function markCurrentMove() {
   if (!ply) $("moves").scrollTop = 0;
 }
 
+function renderGamePlan() {
+  const box = $("game-plan");
+  const flags = game.decisions?.filter((d) => !d.prepared) ?? [];
+  box.hidden = !flags.length || Boolean(line);
+  if (box.hidden) return;
+  const current = flags.find((d) => d.ply + 1 === ply) ?? flags.find((d) => d.ply >= ply) ?? flags[0];
+  const index = flags.indexOf(current), move = game.moves[current.ply];
+  const name = move.number + (move.color === "white" ? ". " : "… ") + move.san;
+  const actions = el("div", { className: "bar" },
+    el("button", { textContent: "See position", onclick: () => jump(current.ply) }),
+    el("button", { textContent: "Train here", onclick: guard(async () => {
+      stopPlaying();
+      const shown = game;
+      const rows = await core("repertoire", profile, game.color);
+      if (shown !== game || view !== "games") return;
+      const row = rows.find((r) => r.key === current.key);
+      if (row) drillDecision(row);
+      else box.replaceChildren("This position is no longer in your repertoire.");
+    }) }));
+  if (flags.length > 1) actions.append(el("button", { textContent: "Next deviation", onclick: () => jump(flags[(index + 1) % flags.length].ply + 1) }));
+  box.replaceChildren(el("strong", { textContent: `Off plan · ${name}` + (flags.length > 1 ? ` · ${index + 1}/${flags.length}` : "") }),
+    actions, el("details", {}, el("summary", { textContent: "Show plan at game time" }), el("p", { textContent: current.planned.join(" · ") })));
+}
+
 function renderPosition() {
   picked = arrow = null;
   legal = [];
@@ -473,6 +526,10 @@ function renderPosition() {
   renderPlayers();
   renderEval();
   renderPositionInfo();
+  renderGamePlan();
+  offerSave("game", !game.puzzle && !game.chess960 && game.variant === "chess" && game.fens.length && (line?.length || ply)
+    ? { root: game.fens[0], color: game.color, prefix: line ? game.moves.slice(0, ply).map((m) => m.uci) : [],
+      moves: line ?? game.moves.slice(0, ply), enter: stopPlaying } : null);
 
   $("scrub").value = ply;
   $("scrub").disabled = !game.moves.length;
@@ -503,7 +560,7 @@ function renderBoard() {
   const prefix = practice() ? beforePractice?.line ?? [] : [];
   const assisted = Boolean(game.puzzle && !game.recorded && !line);
   offerExplore($("board"), game.variant ? {
-    variant: game.variant,
+    variant: game.variant, color: game.color,
     root: prefix.at(-1)?.fen ?? game.fens[ply], path: line?.slice(prefix.length),
     history: { fen: game.fens[0], ucis: [...game.moves.slice(0, ply), ...prefix].map((m) => m.uci) },
     flipped, chess960: game.chess960, free: Boolean(game.puzzle && game.checked), assisted,
@@ -811,6 +868,7 @@ async function pollAnalysis(id) {
 
 let view = "games";
 function showView(name) {
+  if (name === "games" && view !== name) refreshGamePlans().catch(showError);
   if (view === "openings" && name !== view) stopExplorer();
   view = name;
   $("main").dataset.view = name;
@@ -1094,6 +1152,7 @@ setUpPractice({
   },
 });
 
+setupPlanSaver(() => profile);
 setUpOpenings({
   profile: () => profile, filters: filterParams, showGames, saveFile,
   async openGame(id, startPly) {

@@ -66,6 +66,10 @@ export function setUpOpenings(parts) {
   }));
 }
 
+export function drillDecision(row) {
+  repertoire.drill(row);
+}
+
 /** Back to the starting position, for another profile. */
 export function resetOpenings() {
   stopExplorer();
@@ -131,6 +135,7 @@ const back = () => (path.length ? goTo(path.slice(0, -1), root) : undefined);
 function renderBoard() {
   drawBoard($("tree-board"), { fen: tree.fen, move: path.at(-1), flipped: perspective() === "black", picked, moves: choices });
   offerExplore($("tree-board"), { root: tree.fen, flipped: perspective() === "black",
+    color: perspective(), refreshPlan: guard(renderPanel),
     history: { fen: root ?? INITIAL_FEN, ucis: path.map((m) => m.uci ?? m.from + m.to) } });
 }
 

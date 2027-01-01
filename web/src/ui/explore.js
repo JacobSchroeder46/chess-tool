@@ -5,6 +5,7 @@ import { drawBoard, enableDragging } from "./board.js";
 import { core, exploreSearch } from "./core.js";
 import { $, el, showError } from "./dom.js";
 import { lineRows } from "./live.js";
+import { offerSave } from "./save-plan.js";
 
 const dialog = $("explore"), board = $("explore-board"), live = $("explore-live");
 const count = $("explore-count"), lines = $("explore-lines"), note = $("explore-note");
@@ -75,13 +76,14 @@ export function offerExplore(node, source, button = $(node.id + "-explore")) {
 function openExplore(source, options = []) {
   if (dialog.open || source.busy) return;
   const path = [...(source.path ?? [])];
-  session = { ...source, path, at: path.length, resume: source.enter?.() };
+  session = { ...source, path, at: path.length, resume: source.enter?.(),
+    color: source.color ?? (source.flipped ? "black" : "white") };
   live.disabled = Boolean(source.variant && source.variant !== "chess");
   live.checked = !live.disabled && localStorage.getItem("explore-live") !== "false";
   $("explore-context").textContent = source.assisted
     ? "Unscored practice. Close to return to your exercise."
     : live.disabled ? "Play both sides. Stockfish is unavailable for this variant."
-      : "Play either side or tap a line. Close discards changes.";
+      : "Play either side or tap a line. Only moves you explicitly save are kept.";
   dialog.showModal();
   dialog.scrollTop = 0;
   if (options.length === 1) follow(options);
@@ -122,6 +124,10 @@ function render() {
   $("explore-prev").disabled = $("explore-reset").disabled = !s.at;
   $("explore-next").disabled = s.at === s.path.length;
   $("explore-form").hidden = !s.legal.length;
+  offerSave("explore", !live.disabled && !s.chess960 && s.at ? {
+    root: s.history?.fen ?? s.root, prefix: s.history?.ucis ?? [], moves: s.path.slice(0, s.at),
+    color: s.color, saved: () => { s.saved = true; },
+  } : null);
   const path = $("explore-path");
   path.replaceChildren(...s.path.map((move, i) => {
     const [, side, , , , num] = (s.path[i - 1]?.fen ?? s.root).split(" ");
@@ -222,9 +228,10 @@ dialog.onkeydown = (e) => {
 function finish() {
   if (!session || dialog.open) return;
   stopSearch();
-  const { resume } = session;
+  const { resume, saved, refreshPlan } = session;
   session = null;
   resume?.();
+  if (saved) refreshPlan?.();
 }
 export function closeExplore() {
   if (dialog.open) dialog.close();

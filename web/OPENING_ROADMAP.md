@@ -8,8 +8,9 @@ Two questions should be easy to answer from any board.
 ## 1. Opening weaknesses
 
 Available now — recurring first mistakes, median move, separate move-five
-score comparisons and direct links to examples and the builder. Preparation,
-clock, recall and richer statistical comparisons remain planned.
+score comparisons and direct links to examples and the builder. Dated
+deviations have a dedicated recall queue. Clock, repeated recall failure
+and richer statistical comparisons remain planned.
 
 Retire the rule that three different answers imply a weakness. Several sound
 plans can be an intentional choice. Keep these signals separate.
@@ -55,11 +56,14 @@ from a handful of games or claim a short search proves a move best.
 
 ## 3. Save from any board
 
-Save a single choice or a whole variation from Games, Explore, Review and
-Puzzles. Preview which decisions will change, keep the selected side explicit
-and preserve the original game, training result and return position. Mark
-prepared moves, deviations and the end of preparation in the game viewer.
-Link Insights directly to the relevant decision.
+Available now — save one choice or the visible line from Games and Explore,
+including Explore from Review and Puzzles. Preview the side and moves before
+saving. The game viewer marks prepared moves and deviations using the plan
+in effect when play started. The game list links to the first deviation.
+Drill flagged positions individually or as a set using today's choices.
+
+Next, mark the end of preparation separately from departures, preview
+existing choices alongside new additions and link Insights to the decision.
 
 ## 4. Depth and execution
 

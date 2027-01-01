@@ -31,6 +31,8 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("rep-list").replaceChildren();
     $("rep-choices").replaceChildren();
     $("rep-departures").replaceChildren();
+    $("rep-historical").replaceChildren();
+    $("rep-summary").textContent = "Opening deviations";
     continuation.clearHistory();
     $("rep-form").reset();
   }
@@ -94,17 +96,23 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("rep-plan").value = choice?.plan ?? "";
     $("rep-remove").hidden = !choice;
   }
-  async function compare() {
-    const s = snapshot(), mine = version, request = ++reportRequest;
-    const panel = $("rep-departures");
+  async function compare(past = false) {
+    const s = snapshot(), mine = version, request = reportRequest;
+    const panel = $(past ? "rep-historical" : "rep-departures");
     panel.replaceChildren(hint("Comparing positions…"));
-    const report = await core("repertoireReport", s.profile, s.color, filters());
+    const report = await core("repertoireReport", s.profile, s.color, filters(), past);
     if (mine !== version || request !== reportRequest) return;
-    panel.replaceChildren(hint(report.reached
-      ? `${report.outside} of ${report.reached} matching games with a prepared decision went outside your current choices. Only the first departure per game counts. Earlier games may predate your plan.`
-      : "No matching games reached a prepared decision for this side."));
-    for (const example of report.examples) {
-      const row = rows.find((r) => r.key === example.key);
+    const { reached, outside, examples } = report;
+    const records = new Map(rows.map((r) => [r.key, r]));
+    if (!past) $("rep-summary").textContent = `Opening deviations · ${outside} of ${reached} games`;
+    panel.replaceChildren(hint(past
+      ? `${outside} of ${reached} games differ from today's choices. Includes older games and counts only the first difference in each.`
+      : reached ? `${outside} of ${reached} games with prior preparation went outside your plan. Each position counts once per game. A deviation can still be a good move.`
+        : "No matching games started after a plan was saved for a position you played. Games without a known start are skipped."));
+    const queue = [...new Set(examples.filter((e) => !e.acceptedNow).map((e) => records.get(e.key)))].filter(Boolean);
+    if (!past && queue.length) panel.append(btn(`Train deviations (${queue.length})`, () => start(queue[0], queue), "primary"));
+    for (const example of examples) {
+      const row = records.get(example.key);
       if (!row) continue;
       const path = movesOf(row);
       const review = () => {
@@ -112,20 +120,25 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
         return goTo(path, row.root);
       };
       const cp = example.cpl === null ? "ungraded" : example.cpl + " cp loss";
-      const info = el("div", { className: "spacer" },
+      const info = el("div", {},
         el("strong", { textContent: textLine(path) + " → " + example.san + " · " + example.count + "×" }),
         hint(`Latest vs ${example.opponent} · ${formatDate(example.date)} · ${cp}`));
-      panel.append(el("div", { className: "bar rep-choice" }, info,
-        btn("Review", review), btn("Open game", () => openGame(example.gameId, example.ply))));
+      const actions = el("div", { className: "bar" });
+      if (example.acceptedNow) actions.append(hint("Now in your plan"));
+      else if (!past) actions.append(btn("Train here", () => start(row, [row])));
+      actions.append(btn("Review", review), btn("Open game", () => openGame(example.gameId, example.ply)));
+      panel.append(el("section", { className: "rep-choice" }, info,
+        el("details", {}, el("summary", { textContent: past ? "Current choices" : "Show plan at game time" }),
+          hint(example.planned.join(" · "))), actions));
     }
   }
-  $("rep-coverage").ontoggle = () => { if ($("rep-coverage").open) compare().catch(showError); };
+  $("rep-past").ontoggle = () => { if ($("rep-past").open) compare(true).catch(showError); };
   $("rep-move").onchange = () => selectMove($("rep-move").value);
   async function update(kind) {
     const s = snapshot(), mine = version, uci = $("rep-move").value;
     if (!uci) return;
     if (kind === "remove" && !confirm(here.choices.length === 1
-      ? "Remove the last move and this position’s recall and Stockfish practice history?" : "Remove this prepared move and its plan?")) return;
+      ? "Remove the last move and this position’s plan, deviation and training history?" : "Remove this prepared move and its plan?")) return;
     await edit(s, { kind, uci, plan: $("rep-plan").value.trim() });
     if (mine !== version) return;
     await render();
@@ -201,7 +214,9 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     }
     pendingChoice = null;
     $("rep-coverage").hidden = !rows.length;
-    if (rows.length && $("rep-coverage").open) compare().catch(showError);
+    reportRequest++;
+    if (rows.length) compare().catch(showError);
+    if (rows.length && $("rep-past").open) compare(true).catch(showError);
     $("rep-list").replaceChildren(...rows.map((r) => {
       const path = movesOf(r);
       const button = btn("", () => goTo(path, r.root), "rep-item");
@@ -245,9 +260,9 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("recall-status").textContent = prompt || "Play any move you prepared for this board.";
     draw();
   }
-  function start(first) {
-    const { profile, color } = snapshot();
-    session = { profile, color, records: new Map(rows.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
+  function start(first, queue = null) {
+    const { profile } = snapshot();
+    session = { profile, color: first.color, queue, records: new Map(rows.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
     $("recall-count").textContent = "";
     $("recall").showModal();
     ask(first);
@@ -258,7 +273,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   $("recall").onclose = () => {
     continuation.reset();
     session = null;
-    if (!$("tree-repertoire").hidden && snapshot().tree) render().catch(showError);
+    if (!$("openings-view").hidden && !$("tree-repertoire").hidden && snapshot().tree) render().catch(showError);
   };
 
   const action = (text, fn, primary = false) => $("recall-actions").append(btn(text, fn, primary ? "primary" : ""));
@@ -295,7 +310,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   }
 
   function nextAction(d) {
-    const next = rows.find((r) => !d.visited.has(r.key) && r.due <= Date.now());
+    const next = (d.queue ?? rows).find((r) => !d.visited.has(r.key) && (d.queue || r.due <= Date.now()));
     if (next) action("Next position", () => { if (!d.loading) ask(next); });
     else action("Finish", () => $("recall").close());
   }
@@ -334,7 +349,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       if (d.assisted) $("recall-status").textContent += " · Unscored practice";
       if (tried) { d.fen = tried.fen; d.move = tried; d.played = [tried]; }
       draw();
-      for (const m of targets) action(chosen ? "Play the reply" : "Continue with " + m.san, () => continueLine(d, m), true);
+      if (!d.queue) for (const m of targets) action(chosen ? "Play the reply" : "Continue with " + m.san, () => continueLine(d, m), true);
       nextAction(d);
     } catch (error) {
       if (session === d) { d.busy = false; draw(); $("recall-status").textContent = error.message; }
@@ -364,5 +379,5 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     pickUp: (sq) => { session.picked = sq; draw(); }, drop: tap,
   });
   $("recall-board").onclick = (e) => tap(e.target.closest(".square")?.dataset.square);
-  return { leave, position, render, saveButton, markSaved };
+  return { leave, position, render, saveButton, markSaved, drill: (row) => start(row, [row]) };
 }

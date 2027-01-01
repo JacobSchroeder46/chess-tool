@@ -141,6 +141,19 @@ td a { font-size: 13px; }
 #moves small.low { color: var(--bad); }
 #moves button.current small, #moves button.current small.mark { color: inherit; }
 #moves small.new { color: var(--accent); }
+#moves small.off-plan { color: var(--warn); font-weight: 650; }
+.plan-flag { margin: 2px 4px; padding: 2px 6px; font-size: 12px; color: var(--warn); }
+#game-plan { border-left: 3px solid var(--warn); padding: 6px 10px; margin: 8px 0; background: var(--surface); font-size: 14px; }
+#game-plan .bar, #rep-coverage .rep-choice .bar { gap: 6px; margin: 5px 0; }
+#game-plan button, #game-save-plan, #explore-save-plan, #rep-coverage button { font-size: 13px; }
+#game-save-plan, #explore-save-plan { color: var(--accent); margin: 4px 0; }
+#save-plan { width: min(430px, 96vw); }
+#save-plan h2 { margin: 0; }
+#save-plan .bar, #plan-preview { margin: 10px 0; }
+#plan-preview { max-height: 30dvh; overflow: auto; }
+#rep-departures > button { margin: 8px 0; }
+#rep-coverage details { margin: 6px 0; }
+#rep-coverage .rep-choice { overflow-wrap: anywhere; }
 #graph { margin-top: 6px; }
 #graph .bar { gap: 6px 14px; }
 .choices { display: flex; }

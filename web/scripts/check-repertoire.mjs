@@ -96,9 +96,11 @@ try {
   await get("#rep-plan").fill("Build a pawn center");
   await click("#rep-form button.primary");
   await wait("#rep-choices", "Build a pawn center");
-  await click("#rep-coverage summary");
-  await wait("#rep-departures", "0 of 1");
-  await click("#rep-coverage summary");
+  await click("#rep-summary");
+  await wait("#rep-departures", "No matching games started");
+  await click("#rep-past > summary");
+  await wait("#rep-historical", "0 of 1");
+  await click("#rep-summary");
   await capture("repertoire");
   await click("#tree-board-explore");
   await wait("#explore-turn", "White to move");

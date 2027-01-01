@@ -125,6 +125,9 @@ async function check(page) {
   await get("#explore-input").fill("d4");
   await get("#explore-input").press("Enter");
   await wait("#explore-at", "1 / 1");
+  await click("#explore-save-plan");
+  await wait("#plan-preview", "2. d4");
+  await click("#save-plan-close");
   await click("#explore-flip");
   assert.equal(await get("#explore-board .square").first().getAttribute("data-square"), "h1");
   await page.keyboard.press("Escape");

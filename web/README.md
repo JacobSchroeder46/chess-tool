@@ -87,11 +87,33 @@ repetition, trends, and backups. Only here:
   once per game. Games with unknown starts are excluded. Unanalyzed moves
   are listed separately from the paired averages. Search depths may differ,
   so a change in average loss alone cannot establish a training effect.
-- **Compare with my games** uses the active game filters and your current
-  repertoire. It counts the first departure per game, including historical
-  games, and shows up to 12 recurring or recent examples. Use **Review** to
-  consider adding the actual move as an alternative. **Open game** jumps
-  to the position just before the choice.
+- **Games → Off plan** takes you to the board before your first deviation.
+  The move list marks prepared moves with a check and flags each departure.
+  **Show plan at game time** reveals your choices. **Train here** asks for
+  a move from your current repertoire, keeping the game open underneath.
+  Deviations are recall prompts. They carry no engine penalty or failed
+  practice score by themselves.
+- **Openings → Repertoire → Opening deviations** compares each game against
+  the choices saved before it started. All alternatives count, including
+  transpositions. Only your first visit to each prepared decision counts.
+  A game with several flags counts once in the total. The active filters
+  and selected side apply. Games without a known start are skipped.
+  **Train deviations** practices each distinct flagged position once,
+  most recurrent examples first, with ordinary recall scheduling. **Review**
+  lets you adopt the move you played. Newly accepted moves stay visible in
+  past games and leave the targeted queue. **Compare all games with today’s
+  plan** is a separate retrospective view of up to 12 first departures.
+- Choice history is local and included in both backup formats. A change of
+  main move, addition or removal records the new choices. Editing a note or
+  practicing preserves their effective dates. For older plans, tracking starts
+  at the last recorded update before this feature was available. Deleting the
+  final choice removes that position and its history.
+- **Save to repertoire** in Games or Explore previews the moves for either
+  side. Save just the last move for that color or all of its moves on the
+  visible line. In a variation only the new branch is added. Earlier moves
+  locate the board and remain unchanged. Explore works from Review and Puzzles
+  too. Saving never replaces an existing main move. Existing rules for
+  unscored exploration still apply. Standard chess positions are supported.
 - **Save for review** remembers a branch, annotations and a decision journal.
   Review can compare boards, export a study PGN and run a blind drill. Rate
   the drill to save its moves and schedule another try. Practice attempts
@@ -398,6 +420,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-study.mjs
     node scripts/check-repertoire.mjs
     node scripts/check-openings.mjs
+    node scripts/check-deviations.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -410,6 +433,8 @@ tags. It accepts `--webkit` and `--live`. Dependabot is configured to check
 the web project's npm dependencies weekly. Review changes and run the tests
 before merging dependency updates.
 
+The deviation check covers before and after dates, game flags, recall,
+and saving from a game or Explore. It supports `--webkit` and `--live`.
 The opening check exercises the weakness report, reply coverage, move
 preferences and resume on a phone-sized screen. It supports `--webkit` and
 `--live` and uses synthetic games in a temporary browser context.

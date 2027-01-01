@@ -15,7 +15,7 @@ import { legalMoves } from "./legal.js";
 import { LiveAnalysis } from "./live.js";
 import { reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
-import { editRepertoire, laterDecisions, repertoireList, repertoireReport } from "./repertoire.js";
+import { editRepertoire, gamePlans, laterDecisions, planMatcher, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
 import { editTraining, markSeen, trainingData } from "./training.js";
@@ -116,11 +116,14 @@ export function createService({ db, createEngine, exclusively, onChange, network
 
       facets: (profile) => archive.facets(profile),
       games: (profile, params, limit, offset) => archive.search(profile, params, limit, offset),
+      gamePlans: (profile, ids) => gamePlans(archive, profile, ids),
       gamesPgn: (profile, params) => archive.exportPgn(profile, params),
       game: (profile, id) => archive.getGame(profile, id),
       studyGame: async (profile, id) => {
         const [game, studies] = await Promise.all([archive.getGame(profile, id), studyList(archive, profile, id)]);
-        return { ...game, studies: studies.filter((s) => s.revision === game.revision) };
+        const rows = await repertoireList(archive, profile, game.color);
+        const decisions = [...planMatcher(rows)(game, game.index)];
+        return { ...game, decisions, studies: studies.filter((s) => s.revision === game.revision) };
       },
       reviewInbox: (profile, filters) => reviewInbox(archive, profile, filters),
       saveStudy: (profile, id, study) => storeStudy(archive, profile, id, study),
@@ -154,7 +157,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       answerClockDrill: (profile, answer) => answerClockDrill(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
       openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),
       repertoire: (profile, color) => repertoireList(archive, profile, color),
-      repertoireReport: (profile, color, params) => repertoireReport(archive, profile, color, params),
+      repertoireReport: (profile, color, params, retrospective) => repertoireReport(archive, profile, color, params, retrospective),
       laterDecisions: (profile, color, params) => laterDecisions(archive, profile, color, params),
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),

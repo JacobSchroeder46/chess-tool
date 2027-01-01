@@ -44,7 +44,12 @@ function cleanPlay({ at, path, grades, level, root, prefix }, position, attempt,
   return { at, path, level, grades: checks, root: origin.root, prefix: origin.path };
 }
 
-export function cleanRepertoire({ root, path, choices, attempts, updated }) {
+const choiceMoves = (row) => row.choices.map((choice) => choice.uci);
+// Earlier versions only recorded the most recent edit or practice. At that
+// point we know the current choices existed, but we cannot infer an earlier date.
+const timeline = (row) => row.versions ?? [{ at: row.updated, moves: choiceMoves(row) }];
+
+export function cleanRepertoire({ root, path, choices, attempts, updated, versions }) {
   const pos = route(root, path);
   if (!timestamp(updated) || !Array.isArray(choices) || !choices.length || !Array.isArray(attempts)) invalid();
   const legal = new Set(legalMoves(pos.fen).map((m) => m.uci));
@@ -63,7 +68,19 @@ export function cleanRepertoire({ root, path, choices, attempts, updated }) {
     if (play !== undefined) item.play = cleanPlay(play, pos, at, updated);
     return item;
   });
-  return { root: pos.root, path, key: pos.key, color: pos.color, updated, choices: answers, attempts: history };
+  const row = { root: pos.root, path, key: pos.key, color: pos.color, updated, choices: answers, attempts: history };
+  if (versions !== undefined) {
+    if (!Array.isArray(versions) || !versions.length) invalid();
+    let previous = 0;
+    row.versions = versions.map(({ at, moves }) => {
+      if (!timestamp(at) || at <= previous || at > updated || !Array.isArray(moves) || !moves.length ||
+          moves.some((m) => !legal.has(m)) || new Set(moves).size !== moves.length) invalid();
+      previous = at;
+      return { at, moves };
+    });
+    if (row.versions.at(-1).moves.join(" ") !== choiceMoves(row).join(" ")) invalid();
+  }
+  return row;
 }
 
 export function playHistory(rows) {
@@ -121,42 +138,73 @@ export function repertoireList(archive, profile, color) {
   });
 }
 
-// Compare with today's choices, even for games played before they were saved.
-// Count at most one departure per game. Avoid treating the entire unfamiliar
-// continuation as a series of errors.
-export async function repertoireReport(archive, profile, color, params) {
+// Match the move by the board it leads to. The report and game viewer use
+// the same test, including the strict game-start cutoff and all alternatives.
+export function planMatcher(rows) {
+  const plans = new Map(rows.map((row) => [parsePosition(row.key), { row, versions: timeline(row) }]));
+  return function* decisions(game, line, retrospective = false) {
+    if (!plans.size || !line?.zobrist || !["chess", "standard"].includes(game.rules) || (!retrospective && !game.start_time)) return;
+    const seen = new Set();
+    for (let ply = 0; ply + 1 < line.zobrist.length; ply++) {
+      const plan = plans.get(line.zobrist[ply]);
+      if (!plan || plan.row.color !== game.color || seen.has(plan)) continue;
+      const { row, versions } = plan;
+      const active = retrospective ? versions.at(-1) : versions.findLast((v) => v.at < game.start_time * 1000);
+      if (!active) continue;
+      if (!plan.moves) {
+        const legal = legalMoves(row.key);
+        plan.moves = new Map(legal.map((m) => [parsePosition(m.fen), m]));
+        plan.names = new Map(legal.map((m) => [m.uci, m.san]));
+      }
+      const move = plan.moves.get(line.zobrist[ply + 1]);
+      if (!move) continue;
+      seen.add(plan);
+      yield { key: row.key, ply, uci: move.uci, san: move.san, prepared: active.moves.includes(move.uci),
+        planned: active.moves.map((m) => plan.names.get(m)), acceptedNow: row.choices.some((c) => c.uci === move.uci) };
+    }
+  };
+}
+
+// Fetch only the positions on the visible page. Loading the entire analysis
+// index on startup would be expensive for a large archive.
+export async function gamePlans(archive, profile, ids) {
+  const rows = await repertoireList(archive, profile);
+  if (!rows.length) return [];
+  const wanted = new Set(ids), match = planMatcher(rows);
+  const games = (await archive.games(profile)).filter((game) => wanted.has(game.id) && game.start_time);
+  return transact(archive.db, ["positions"], "readonly", (tx) => Promise.all(games.map(async (game) => {
+    const index = await done(tx.objectStore("positions").get(game.id));
+    return [game.id, [...match(game, index)]];
+  })));
+}
+
+export async function repertoireReport(archive, profile, color, params, retrospective = false) {
   const [rows, games, lines] = await Promise.all([
     repertoireList(archive, profile, color), archive.find(profile, { ...params, color }), archive.lines(profile),
   ]);
-  const prepared = new Map(rows.map((r) => [parsePosition(r.key), r]));
-  const moves = new Map(), departures = new Map();
+  const decisions = planMatcher(rows), departures = new Map();
   let reached = 0, outside = 0;
   for (const game of games) {
     const line = lines.get(game.id);
-    if (!line) continue;
-    let matched = false;
-    for (let ply = 0; ply + 1 < line.zobrist.length; ply++) {
-      const row = prepared.get(line.zobrist[ply]);
-      if (!row) continue;
-      if (!moves.has(row.key)) {
-        moves.set(row.key, new Map(legalMoves(row.key).map((m) => [parsePosition(m.fen), m])));
-      }
-      const move = moves.get(row.key).get(line.zobrist[ply + 1]);
-      if (!move) continue;
+    let matched = false, deviated = false;
+    for (const decision of decisions(game, line, retrospective)) {
       matched = true;
-      if (row.choices.some((choice) => choice.uci === move.uci)) continue;
-      outside++;
-      const key = row.key + " " + move.uci;
-      if (!departures.has(key)) {
-        departures.set(key, { key: row.key, uci: move.uci, san: move.san, count: 0, gameId: game.id, ply,
-          opponent: opponentOf(game), date: game.end_time, cpl: line.cpl?.[ply + 1] ?? null });
+      if (decision.prepared) continue;
+      deviated = true;
+      const { key, uci, ply, planned } = decision;
+      const group = [key, uci, ...planned].join(" ");
+      if (!departures.has(group)) {
+        departures.set(group, { ...decision, count: 0, gameId: game.id,
+          opponent: opponentOf(game), date: game.start_time ?? game.end_time, cpl: line.cpl?.[ply + 1] ?? null });
       }
-      departures.get(key).count++;
-      break;
+      departures.get(group).count++;
+      if (retrospective) break;
     }
     if (matched) reached++;
+    if (deviated) outside++;
   }
-  return { reached, outside, examples: [...departures.values()].sort((a, b) => b.count - a.count).slice(0, 12) };
+  const examples = [...departures.values()].sort((a, b) => b.count - a.count || b.date - a.date);
+  return { reached, outside, examples: retrospective ? examples.slice(0, 12) : examples };
 }
 
 // Read, modify and write inside one transaction, including bulk saves.
@@ -167,9 +215,11 @@ export async function editRepertoire(archive, profile, action) {
   if (!["white", "black"].includes(color)) invalid();
   const edits = [];
   if (kind === "line") {
+    const fromPly = action.fromPly ?? 0;
+    if (!Number.isInteger(fromPly) || fromPly < 0 || fromPly >= pos.moves.length) invalid();
     const prefix = [];
     for (const move of pos.moves) {
-      if (move.color === color) edits.push({ path: prefix.join(" "), uci: move.uci });
+      if (prefix.length >= fromPly && move.color === color) edits.push({ path: prefix.join(" "), uci: move.uci });
       prefix.push(move.uci);
     }
     if (!edits.length) throw new Error("Play a move for your side first.");
@@ -185,6 +235,7 @@ export async function editRepertoire(archive, profile, action) {
       const key = [profile, point.key];
       const old = await done(store.get(key));
       const record = old ?? { root: point.root, path: point.path, choices: [], attempts: [] };
+      const versions = old ? timeline(old) : [];
       const found = record.choices.find((choice) => choice.uci === edit.uci);
       const updated = Math.max(Date.now(), (old?.updated ?? 0) + 1);
       if (kind === "main" || kind === "also") {
@@ -217,7 +268,9 @@ export async function editRepertoire(archive, profile, action) {
         if (!record.choices.some((c) => c.uci === first) || (attempt.hit && attempt.answer !== first)) invalid();
         attempt.play = { ...action.play, at: updated };
       } else invalid();
-      store.put({ ...cleanRepertoire({ ...record, updated }), profile });
+      const moves = choiceMoves(record);
+      if (versions.at(-1)?.moves.join(" ") !== moves.join(" ")) versions.push({ at: updated, moves });
+      store.put({ ...cleanRepertoire({ ...record, updated, versions }), profile });
     }
     return { added, result };
   });

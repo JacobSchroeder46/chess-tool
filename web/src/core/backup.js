@@ -60,7 +60,7 @@ export async function exportUserData(archive, profile, full = false) {
     format: full ? PORTABLE : FORMAT, version: VERSION, username, exported_at: nowIso(),
     ...(full && { library: snapshot.library, lichess_username: lichess_username ?? "" }),
     training: training.map(({ profile, ...record }) => record),
-    repertoire: repertoire.map(({ root, path, choices, attempts, updated }) => ({ root, path, choices, attempts, updated })),
+    repertoire: repertoire.map(({ root, path, choices, attempts, updated, versions }) => ({ root, path, choices, attempts, updated, versions })),
     studies: studies.map(({ profile, game_id, ...study }) => ({ ...address(game_id), ...study })),
     games: annotations.sort(byTime).map((item) => ({
       ...address(item.game_id), note: item.note, note_updated_at: item.updated_at, tags: item.tags,

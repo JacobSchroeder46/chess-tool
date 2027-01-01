@@ -14,6 +14,7 @@ function draw() {
   drawBoard($("blind-board"), { fen: d.fen, flipped: d.flipped, picked: d.picked, moves: d.legal, move: d.move });
   offerExplore($("blind-board"), {
     root: d.root, path: d.path, history: { fen: d.request.fen, ucis: d.request.ucis.slice(0, d.start) },
+    color: d.root.split(" ")[1] === "w" ? "white" : "black",
     flipped: d.flipped, chess960: d.request.chess960, free: d.checked,
     enter() {
       if (d.checked || d.busy) return;
