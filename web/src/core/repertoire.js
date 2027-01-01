@@ -187,7 +187,15 @@ export async function editRepertoire(archive, profile, action) {
       const record = old ?? { root: point.root, path: point.path, choices: [], attempts: [] };
       const found = record.choices.find((choice) => choice.uci === edit.uci);
       const updated = Math.max(Date.now(), (old?.updated ?? 0) + 1);
-      if (kind === "save" || kind === "line") {
+      if (kind === "main" || kind === "also") {
+        // Array order is already portable. Reordering keeps every plan and attempt.
+        if (kind === "also" && found) continue;
+        if (!found && record.choices.length >= 3) throw new Error("Edit your saved moves in Repertoire before adding another preference.");
+        if (!found) added++;
+        const choice = found ?? { uci: edit.uci, plan: "" };
+        if (kind === "main") record.choices = [choice, ...record.choices.filter((c) => c !== found)];
+        else record.choices.push(choice);
+      } else if (kind === "save" || kind === "line") {
         if (!found) {
           record.choices.push({ uci: edit.uci, plan: action.plan ?? "" });
           added++;
@@ -213,6 +221,27 @@ export async function editRepertoire(archive, profile, action) {
     }
     return { added, result };
   });
+}
+
+// Personal frequencies supply the denominator. Engine-only and prepared
+// replies are worth showing even when no matching game has reached them.
+export function replyPlan(legal, personal, engine, records) {
+  const replies = [];
+  let covered = 0, total = 0;
+  for (const move of legal) {
+    const games = personal.find((m) => m.san === move.san)?.games ?? 0;
+    const rank = engine.indexOf(move.uci) + 1;
+    const saved = records.get(positionKey(move.fen))?.choices ?? [];
+    if (!games && !rank && !saved.length) continue;
+    total += games;
+    if (saved.length) covered += games;
+    replies.push({ move, games, rank, saved });
+  }
+  // Engine results can arrive after the player starts tapping. Keep the
+  // recorded replies in the same order while adding the new candidates.
+  replies.sort((a, b) => b.games - a.games ||
+    (!a.games && (a.rank || Infinity) - (b.rank || Infinity)) || a.move.san.localeCompare(b.move.san));
+  return { replies, covered, total };
 }
 
 // Stay inside the saved tree where possible. Personal game counts determine

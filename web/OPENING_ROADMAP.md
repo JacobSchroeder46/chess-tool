@@ -7,6 +7,10 @@ Two questions should be easy to answer from any board.
 
 ## 1. Opening weaknesses
 
+Available now — recurring first mistakes, median move, separate move-five
+score comparisons and direct links to examples and the builder. Preparation,
+clock, recall and richer statistical comparisons remain planned.
+
 Retire the rule that three different answers imply a weakness. Several sound
 plans can be an intentional choice. Keep these signals separate.
 
@@ -26,6 +30,10 @@ plans can be an intentional choice. Keep these signals separate.
   and confidence. Offer review, preparation and practice at the exact board.
 
 ## 2. Guided builder
+
+Available now — both colors, weighted coverage, common and engine replies,
+style suggestions, main and alternate moves, horizontal and deeper navigation,
+and resume from the most recently updated saved decision.
 
 Make **Build repertoire** visible in Openings. Keep the board playable, with
 Back, Reset and Explore available. For White, pick a first move such as 1.e4.

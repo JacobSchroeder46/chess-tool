@@ -4,6 +4,7 @@ import { drawBoard } from "./board.js";
 import { offerExplore } from "./explore.js";
 import { createBook } from "./book.js";
 import { setupRepertoire } from "./repertoire.js";
+import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
 import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
@@ -18,6 +19,8 @@ let picked = null;
 let book, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
+const snapshot = () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices });
+const modes = ["book", "style", "games", "engine", "repertoire", "build"];
 const pawns = (cp) => (cp === null ? "–" : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(2)}`);
 const games = (n) => `${n.toLocaleString()} ${n === 1 ? "game" : "games"}`;
 const cpl = (value) => (value === null ? "–" : String(Math.round(value)));
@@ -28,12 +31,16 @@ export function setUpOpenings(parts) {
   page = parts;
   book = createBook("tree-book", (moves) => goTo([...path, ...moves], root));
   repertoire = setupRepertoire({
-    snapshot: () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices }),
+    snapshot, refreshBuilder: () => renderPanel(),
     saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
     open: () => { mode = "repertoire"; return renderPanel(); },
   });
-  for (const key of ["book", "style", "games", "engine", "repertoire"]) {
-    $("browse-" + key).onclick = guard(() => { mode = key; return renderPanel(); });
+  for (const key of modes) {
+    $("browse-" + key).onclick = guard(() => {
+      mode = key;
+      if (key === "build") $("tree").scrollIntoView({ block: "start" });
+      return renderPanel();
+    });
   }
   for (const color of ["white", "black"]) {
     $(`as-${color}`).addEventListener("click", guard(() => { chosen = color; context = ""; return loadOpenings(); }));
@@ -133,7 +140,7 @@ export function stopExplorer() {
   reportRequest++;
   repertoire?.leave();
   core("cancelSuggestions").catch(() => {});
-  if (mode === "engine") core("stopLive").catch(() => {});
+  if (mode === "engine" || mode === "build") core("stopLive").catch(() => {});
 }
 
 function trail(moves) {
@@ -157,11 +164,12 @@ async function renderPanel() {
   const mine = ++panelRequest;
   core("cancelSuggestions").catch(() => {});
   if (!$("recall").open) core("stopLive").catch(() => {});
-  for (const key of ["book", "style", "games", "engine", "repertoire"]) {
+  for (const key of modes) {
     $("browse-" + key).setAttribute("aria-pressed", String(mode === key));
     $("tree-" + (key === "games" ? "personal" : key)).hidden = mode !== key;
   }
   repertoire.position();
+  if (mode === "build") return renderBuilder(snapshot(), page.filters(), goTo, () => mine === panelRequest);
   if (mode === "repertoire") return repertoire.render();
   if (mode === "games") return;
   if (mode === "book") return book(tree.fen);
@@ -275,7 +283,7 @@ function renderReport(report) {
       el("div", { className: "bar" },
         el("button", { textContent: "Open game", onclick: guard(() => page.openGame(item.game_id, item.ply)) }),
         el("button", { className: "suggest", textContent: "Prepare →", onclick: guard(async () => {
-          mode = "repertoire";
+          mode = "build";
           await goTo(item.path, item.root);
           $("tree").scrollIntoView({ block: "start" });
         }) })),

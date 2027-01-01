@@ -16,7 +16,7 @@ const btn = (textContent, handler, className = "") =>
   el("button", { type: "button", textContent, className, onclick: guard(handler) });
 const when = (r) => !r.due ? "New" : r.due <= Date.now() ? "Due" : new Date(r.due).toLocaleDateString();
 
-export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openGame }) {
+export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openGame, refreshBuilder }) {
   let version = 0, rows = [], here, session, pendingChoice = null, reportRequest = 0;
   const route = (s) => ({ root: s.root, path: pathOf(s.path), color: s.color });
   const edit = (s, action) => core("editRepertoire", s.profile, { ...route(s), ...action });
@@ -78,8 +78,14 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     const s = snapshot(), mine = version;
     const { added } = await edit(s, { kind: "line" });
     if (mine !== version) return;
+    const message = added ? `Saved ${added} new ${capital(s.color)} ${added === 1 ? "move" : "moves"} in Repertoire.` : "All your moves in this line are already saved.";
+    if (!$("tree-build").hidden) {
+      refreshBuilder().catch(showError);
+      tell(message);
+      return;
+    }
     if (!$("tree-repertoire").hidden) await render();
-    if (mine === version) tell(added ? `Saved ${added} new ${capital(s.color)} ${added === 1 ? "move" : "moves"} in Repertoire.` : "All your moves in this line are already saved.");
+    if (mine === version) tell(message);
   });
 
   function selectMove(uci) {
@@ -162,7 +168,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
         $("rep-plan").focus();
       };
       list.append(el("div", { className: "bar rep-choice" }, btn(m.san, () => play(m), "rep-play"),
-        el("span", { className: "spacer", textContent: c.plan || "No plan yet" }), hint(times + "×"), btn("Edit", editPlan)));
+        el("span", { className: "spacer", textContent: (c === here.choices[0] ? "Main · " : "") + (c.plan || "No plan yet") }), hint(times + "×"), btn("Edit", editPlan)));
     }
     $("rep-move").replaceChildren(new Option("Choose a move", ""),
       ...choices.slice().sort((a, b) => a.san.localeCompare(b.san)).map((m) => new Option(m.san, m.uci)));

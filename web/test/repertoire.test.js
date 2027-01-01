@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { INITIAL_FEN } from "chessops/fen";
 import { parsePgn } from "chessops/pgn";
-import { chooseReply, dueAt, playHistory, repertoirePgn } from "../src/core/repertoire.js";
+import { chooseReply, dueAt, playHistory, repertoirePgn, replyPlan } from "../src/core/repertoire.js";
 import { gradeGame } from "../src/core/quality.js";
 import { readBoards } from "../src/core/pgn.js";
 import { legalMoves } from "../src/core/legal.js";
@@ -35,6 +35,30 @@ it("merges transpositions, keeps the example route, and accepts all answers for 
   await core("createProfile", "Other");
   expect(await core("repertoire", "other", "white")).toEqual([]);
   expect((await core("profileSummary", "tester")).repertoire).toBe(1);
+});
+
+it("promotes a main move without losing plans, valid alternatives or recall history", async () => {
+  const { edit, list } = await fixture();
+  await edit({ uci: "e2e4", plan: "Open lines" });
+  await edit({ uci: "d2d4", kind: "also" });
+  await edit({ uci: "g1f3", kind: "also" });
+  const { result } = await edit({ kind: "answer", uci: "d2d4", updated: (await list())[0].updated });
+  await edit({ kind: "main", uci: "d2d4" });
+  await edit({ kind: "also", uci: "e2e4" });
+  await expect(edit({ kind: "main", uci: "c2c4" })).rejects.toThrow("Repertoire");
+  expect(await list()).toMatchObject([{ choices: [{ uci: "d2d4" }, { uci: "e2e4", plan: "Open lines" }, { uci: "g1f3" }], attempts: [result] }]);
+  await edit({ uci: "c2c4" }); // legacy and manual choices may exceed three
+  await edit({ kind: "main", uci: "c2c4" });
+  expect((await list())[0].choices.map((c) => c.uci)).toEqual(["c2c4", "d2d4", "e2e4", "g1f3"]);
+});
+
+it("weights coverage by personal replies and includes unseen engine and saved lines", () => {
+  const legal = legalMoves(INITIAL_FEN);
+  const saved = new Map(legal.filter((m) => ["e4", "c4"].includes(m.san)).map((m) => [positionKey(m.fen), { choices: [{ uci: "e7e5" }] }]));
+  const plan = replyPlan(legal, [{ san: "e4", games: 8 }, { san: "d4", games: 2 }], ["g1f3", "d2d4"], saved);
+  expect(plan).toMatchObject({ total: 10, covered: 8 });
+  expect(plan.replies.map((r) => r.move.san)).toEqual(["e4", "d4", "Nf3", "c4"]);
+  expect(replyPlan(legal, [], ["g1f3"], saved)).toMatchObject({ total: 0, covered: 0 });
 });
 
 it("prepares a full route for either side and does not overwrite plans on a repeat save", async () => {

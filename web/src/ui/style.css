@@ -659,6 +659,22 @@ header button, header select, #library-bar button { font-size: 14px; }
 #tree-route { margin-bottom: 8px; }
 #tree-route #tree-path { flex: 1 1 155px; margin: 0; }
 #tree-tabs button { flex: 1 0 auto; }
+#browse-build[aria-pressed=false] { color: var(--accent); border-color: var(--accent); }
+#tree-build { display: grid; gap: 10px; padding: 14px 0; font-size: 14px; }
+#tree-build .bar { gap: 6px; }
+#tree-build .bar:empty { display: none; }
+#tree-build .bar:not(:empty) + .hint { margin: 8px 0; }
+#tree-build select { width: 100%; margin-top: 6px; }
+#tree-build button { min-height: 38px; padding: 6px 9px; }
+.build-coverage { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.build-coverage progress { flex: 1; width: 0; height: 12px; accent-color: var(--accent); }
+.build-reply { display: grid; width: 100%; grid-template-columns: 1fr 3fr auto; align-items: center; text-align: left; margin-top: 6px; gap: 6px; white-space: normal; }
+.build-reply span { font-size: 13px; color: var(--muted); }
+.build-reply.prepared span, .build-choice > strong { color: var(--accent); }
+.build-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.build-choice > div { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.build-choice > .hint { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.build-choice > strong { padding: 0 4px; }
 #rep-message:not(:empty) { padding: 10px 0; color: var(--accent); }
 #tree-repertoire { padding: 16px 0 4px; display: grid; gap: 12px; }
 #tree-repertoire .bar { gap: 7px; }

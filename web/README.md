@@ -38,6 +38,23 @@ repetition, trends, and backups. Only here:
   the board into variations. Select any move in a Stockfish line to follow it.
   Settings adjusts the depth and number of lines. **Analyze game** saves
   full-game grades and feeds the original game's graph and puzzles.
+- **Openings → Build repertoire** guides you through opponent replies. Pick a
+  side. For White, choose **Main** beside e4 and **Continue e4**. For Black,
+  choose a White first move. Replies are ordered by how often you faced them
+  in matching games. Stockfish also suggests up to three replies at depth 12.
+  Coverage counts recorded replies for which you've saved an answer, weighted
+  by how often each occurred. Unseen engine choices add no weight.
+  **Main** saves your preferred answer immediately. **Also** adds up to two
+  alternatives. The builder combines the engine's pick, screened **For you**
+  suggestions and your most frequent move. Your own move can have a good
+  score and still lose evaluation. Use **Other legal move** for any other
+  choice. **Next reply** skips prepared replies, **All replies** returns to
+  the branch and **Continue** goes deeper. Tap a move to try it freely.
+  **Reset** returns to the start, where **Resume last position** reopens
+  your most recently updated noninitial decision for that side.
+  Existing choices keep their order with the first shown as main. Promoting
+  a different one preserves plans, alternatives and recall history. To edit
+  or remove choices, including older sets of more than three, use **Repertoire**.
 - **Openings → Repertoire** stores your planned choices separately for White
   and Black. Save a recommendation in **For you**, choose **Save line** after
   playing through the opening, or enter individual moves with **Prepare a move**.
@@ -380,6 +397,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-puzzles.mjs
     node scripts/check-study.mjs
     node scripts/check-repertoire.mjs
+    node scripts/check-openings.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -391,6 +409,10 @@ twice offline in a fresh browser profile, then reloads to verify notes and
 tags. It accepts `--webkit` and `--live`. Dependabot is configured to check
 the web project's npm dependencies weekly. Review changes and run the tests
 before merging dependency updates.
+
+The opening check exercises the weakness report, reply coverage, move
+preferences and resume on a phone-sized screen. It supports `--webkit` and
+`--live` and uses synthetic games in a temporary browser context.
 
 The navigation check switches from Openings to Trends with a 100-game
 filter and verifies that the report refreshes. For the WebKit version, run
