@@ -160,7 +160,54 @@ async function check(page) {
   await page.reload();
   await click("#show-backup");
   await get("#profile-counts dd").first().waitFor();
-  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["64", "64", "4", "0", "0", "0", "0"]);
+  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["64", "64", "4", "0", "0", "0", "0", "0"]);
+  await click("#show-backup");
+  await click("#tab-puzzles");
+  await page.selectOption("#puzzle-status", "all");
+  await wait("#puzzle-range", "1–30 of 61");
+  await click("#training-options summary");
+  await get("#set-name").fill("Quiet test");
+  await click("#set-create");
+  await wait("#set-feedback", "61 positions");
+  await page.selectOption("#puzzle-mode", "guided");
+  await click("#puzzle-list li:first-child button");
+  await wait("#puzzle-about", "pawn on d2");
+  await click("#puzzle-show");
+  await wait("#puzzle-result", "Quiet move");
+  await wait("#puzzle-progress", "4 first tries");
+  await click("#puzzle-compare");
+  await wait("#lesson-branches", "Saved best");
+  await click("#lesson-branches section:nth-child(2) button:first-of-type");
+  await wait("#lesson-why", "Nf3");
+  await page.keyboard.press("ArrowLeft");
+  await wait("#lesson-at", "0 /");
+  await click("#lesson-next");
+  assert(await page.evaluate(() => document.querySelector("#lesson").scrollWidth <= document.querySelector("#lesson").clientWidth));
+  if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-puzzle.png" });
+  await click("#lesson-deep");
+  await get("#lesson-status").filter({ hasText: "Target depth" }).waitFor({ timeout: 35000 });
+  await click("#lesson-close");
+  await click("#puzzle-organize summary");
+  await get("#set-membership button").first().waitFor();
+  await get("#my-themes").fill("My tag");
+  await get("#my-level").selectOption("Hard");
+  await click("#label-form button");
+  await wait("#organize-feedback", "labels saved");
+  await page.selectOption("#puzzle-theme", "My tag");
+  await wait("#puzzles-text", "1 puzzle");
+  await wait("#puzzle-list", "Hard");
+  await get("#single-name").fill("Single position");
+  await click("#single-set button");
+  await wait("#set-membership", "✓ Single position");
+  await click("#set-membership button:last-child");
+  await wait("#set-membership", "+ Single position");
+  await page.selectOption("#puzzle-theme", "");
+  await wait("#puzzle-range", "1–30 of 61");
+  await page.selectOption("#puzzle-mode", "blind");
+  await click("#puzzle-mix");
+  await wait("#puzzles-text", "Shuffled");
+  assert.doesNotMatch(await get("#puzzle-about").innerText(), /You played/);
+  await wait("#puzzle-progress", "4 first tries");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
 }
@@ -172,7 +219,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 1420, height: 900 } });
   page.setDefaultTimeout(15000);
   await page.goto(server.resolvedUrls.local[0]);
-  await check(page);
+  try { await check(page); }
+  catch (error) {
+    console.error(await page.locator("#message, #lesson-summary, #lesson-status, #set-feedback, #organize-feedback").allTextContents());
+    throw error;
+  }
   console.log("Puzzle browser checks passed.");
 } finally {
   await browser?.close();

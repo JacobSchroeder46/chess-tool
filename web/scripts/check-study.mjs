@@ -153,7 +153,7 @@ try {
   await wait("#live-score", "Live ·");
   await click("#show-backup");
   await get("#profile-counts dd").first().waitFor();
-  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["1", "0", "0", "1", "1", "1", "0"]);
+  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["1", "0", "0", "1", "1", "1", "0", "0"]);
   const backup = await saveDownload("#export-data");
   await wait("#last-export", "Last export requested");
   await fresh();
@@ -162,7 +162,7 @@ try {
   await click("#backup-form button:not([type=button])");
   await wait("#backup-result", "Restored 1 saved");
   await get("#profile-counts dd").nth(5).filter({ hasText: "1" }).waitFor();
-  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["1", "0", "0", "1", "1", "1", "0"]);
+  assert.deepEqual(await get("#profile-counts dd").allTextContents(), ["1", "0", "0", "1", "1", "1", "0", "0"]);
   await click("#tab-review");
   await click("#review-list .study-open");
   await wait("#review-position", "d4 Nf6");

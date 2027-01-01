@@ -12,6 +12,8 @@ import { openingReport, openingTree } from "./openings.js";
 import { editRepertoire, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
+import { editTraining, trainingData } from "./training.js";
+import { puzzleHint, puzzleLesson } from "./lesson.js";
 
 const MAX_BATCH = 500;
 
@@ -33,6 +35,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
   const practice = new Practice(createEngine, analyses);
   const live = new LiveAnalysis(createEngine);
   const advisor = new LiveAnalysis(createEngine);
+  const coach = new LiveAnalysis(createEngine);
+  let lessonRequest = 0;
   let request = 0;
 
   const analysisStatus = async (profile, id) => {
@@ -110,9 +114,24 @@ export function createService({ db, createEngine, exclusively, onChange, network
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
-      puzzleSelection: (profile, params, status, theme) => puzzleSelection(archive, profile, params, status, theme),
+      puzzleSelection: (profile, params, status, theme, options) => puzzleSelection(archive, profile, params, status, theme, options),
+      editTraining: (profile, change) => editTraining(archive, profile, change),
+      puzzleLabels: async (profile, position) => {
+        const { sets, labels } = await trainingData(archive, profile);
+        return { label: labels.get(position), sets: sets.map(({ id, name, positions }) =>
+          ({ id, name, included: positions.includes(position) })) };
+      },
       puzzlePage: (profile, entries) => puzzlePage(archive, profile, entries),
       checkPuzzle: (profile, answer) => checkGuess(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
+      puzzleHint: (profile, puzzle) => puzzleHint(archive, profile, puzzle),
+      puzzleLesson: async (profile, puzzle, fresh = false) => {
+        const mine = ++lessonRequest;
+        coach.stop();
+        try {
+          return await puzzleLesson(archive, profile, puzzle, fresh ? coach : null, () => lessonRequest !== mine);
+        } finally { if (mine === lessonRequest) coach.stop(); }
+      },
+      cancelLesson: () => { lessonRequest++; coach.stop(); },
 
       practiceStart: (request) => practice.start(request),
       practiceMove: (request) => practice.reply(request),

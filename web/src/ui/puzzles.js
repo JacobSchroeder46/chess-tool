@@ -1,6 +1,8 @@
 // The Puzzles tab, and solving a puzzle on the board.
 
 import { core } from "./core.js";
+import { setupTraining } from "./training.js";
+import { setupLesson } from "./lesson.js";
 import { $, capital, el, formatDate, guard, percent, showError } from "./dom.js";
 
 const PAGE = 30;
@@ -9,7 +11,7 @@ const n = (value) => value.toLocaleString();
 const opponent = (p) => (p.color === "white" ? p.black : p.white);
 const count = (value, name) => `${n(value)} ${name}${value === 1 ? "" : "s"}`;
 
-let board, session, coverage, selection;
+let board, session, coverage, selection, training;
 let request = 0, pageRequest = 0, coverageRequest = 0;
 // Returning through a different filter or page is still practice until the
 // next scheduled review. Keep this local to the current profile and visit.
@@ -21,19 +23,27 @@ export function resetPuzzles() {
   coverageRequest++;
   session = selection = coverage = null;
   recorded.clear();
+  training.reset();
   $("puzzle-theme").value = "";
 }
 
 export function setUpPuzzles(parts) {
   board = parts;
+  training = setupTraining({ board, load: loadPuzzles, selection: () => session, shuffle });
+  setupLesson(board);
   $("puzzle-status").addEventListener("change", guard(() => loadPuzzles()));
   $("puzzle-theme").addEventListener("change", guard(() => loadPuzzles()));
   $("puzzle-refresh").addEventListener("click", guard(() => loadPuzzles(true)));
   $("puzzle-action").addEventListener("click", guard(() => {
+    if (session.level && !selection.counts.all) {
+      $("puzzle-level").value = "";
+      return loadPuzzles();
+    }
     if (session.theme && !selection.counts.all) {
       $("puzzle-theme").value = "";
       return loadPuzzles();
     }
+    if (!selection.counts.all && session.set && !session.filtered) return training.choose("");
     if (!selection.counts.all) return $("clear").click();
     $("puzzle-status").value = "all";
     return loadPuzzles();
@@ -59,7 +69,8 @@ export async function loadPuzzles(refresh = false) {
   const mine = ++request;
   const profile = board.profile(), filters = board.filters(), status = $("puzzle-status").value;
   const theme = $("puzzle-theme").value;
-  const key = JSON.stringify([profile, filters, status, theme]);
+  const options = training.filters();
+  const key = JSON.stringify([profile, filters, status, theme, options]);
   if (session?.key !== key) {
     session = null;
     selection = coverage = null;
@@ -68,24 +79,43 @@ export async function loadPuzzles(refresh = false) {
     for (const id of ["puzzle-progress", "coverage-text", "puzzle-review"]) $(id).textContent = "";
     for (const id of ["puzzle-pager", "puzzle-action", "puzzle-analyse"]) $(id).hidden = true;
     $("puzzle-next").disabled = true;
+    $("puzzle-mix").disabled = $("set-create").disabled = true;
     $("puzzles-text").textContent = "Loading puzzles…";
   }
-  const [data] = await Promise.all([core("puzzleSelection", profile, filters, status, theme), loadCoverage()]);
+  const [data] = await Promise.all([core("puzzleSelection", profile, filters, status, theme, options), loadCoverage()]);
   if (mine !== request || profile !== board.profile()) return;
 
   selection = data;
   const available = Object.keys(data.themes);
   if (theme && !available.includes(theme)) available.push(theme);
   $("puzzle-theme").replaceChildren(new Option("All themes", ""), ...available.sort().map((name) =>
-    new Option(`${name} (${n(data.themes[name] ?? 0)})`, name)));
+    new Option(`${name} (${n(Object.hasOwn(data.themes, name) ? data.themes[name] : 0)})`, name)));
   $("puzzle-theme").value = theme;
   if (refresh || !session?.started) {
-    session = { key, profile, status, theme, filtered: Boolean(Object.keys(filters).length),
+    session = { key, profile, status, theme, ...options, filtered: Boolean(Object.keys(filters).length),
       order: data.order, offset: 0, list: [], started: false };
     await showPage(0);
     if (mine !== request) return;
+  } else {
+    const levels = new Map(data.order.map((p) => [p.position, p.level]));
+    for (const entry of session.order) entry.level = levels.get(entry.position) ?? entry.level;
+    for (const p of session.list) p.level = levels.get(p.position) ?? p.level;
+    renderList();
   }
+  training.render(data, options);
   renderProgress(data.counts, data.progress);
+  renderSummary();
+}
+
+async function shuffle() {
+  if (!session?.order.length) return;
+  const order = session.order.slice();
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  session = { ...session, order, original: session.original ?? session.order, offset: 0, list: [], started: true };
+  await showPage(0, true);
   renderSummary();
 }
 
@@ -114,7 +144,9 @@ function renderSummary() {
     ["Games matching filters", games], ["Analyzed", analyzed], ["Eligible without analysis", waiting],
     ["Unsupported variant or no moves", excluded], ["Qualifying mistakes", occurrences],
     ["Repeated positions removed", occurrences - selection.distinct], ["Distinct puzzles", selection.distinct],
-    ...(session.theme ? [[session.theme, counts.all]] : []),
+    ...(session.set ? [["In selected set", selection.inSet]] : []),
+    ...(session.theme ? [[session.theme, selection.themed]] : []),
+    ...(session.level ? [[session.level, counts.all]] : []),
     [$("puzzle-status").selectedOptions[0].dataset.name ?? "Current selection", counts[status]],
   ];
   $("puzzle-counts").replaceChildren(...rows.flatMap(([name, value]) =>
@@ -122,8 +154,9 @@ function renderSummary() {
   const review = next_review ? "Next scheduled review: " + new Date(next_review * 1000).toLocaleString(undefined,
     { dateStyle: "medium", timeStyle: "short" }) + "." : "";
   $("puzzle-review").textContent = review;
-  const changed = order.length !== session.order.length || order.some((p, i) =>
-    p.position !== session.order[i].position || p.game_id !== session.order[i].game_id || p.ply !== session.order[i].ply);
+  const original = session.original ?? session.order;
+  const changed = order.length !== original.length || order.some((p, i) =>
+    p.position !== original[i].position || p.game_id !== original[i].game_id || p.ply !== original[i].ply);
   let text, action = "";
   if (changed) {
     text = `Keeping your place in ${count(session.order.length, "puzzle")}. Refresh for the updated list (${n(order.length)}).`;
@@ -132,6 +165,10 @@ function renderSummary() {
     text = filtered ? "No games match these filters." : "Sync or import games to build your first puzzles.";
   } else if (!analyzed) {
     text = waiting ? "Analyze games to find your missed chances." : "No playable games here. Check for unsupported variants or missing moves.";
+  } else if (!counts.all && session.set && !selection.inSet) {
+    text = "No puzzles in this set match the current games and analyses.";
+  } else if (!counts.all && session.level) {
+    text = "No matching puzzles at this difficulty.";
   } else if (!counts.all && session.theme) {
     text = "No matching puzzles for this theme.";
   } else if (!counts.all) {
@@ -141,10 +178,12 @@ function renderSummary() {
     text = status === "due" ? `Nothing due. ${review}` : status === "failed" ? "No failed puzzles." : "No solved puzzles yet.";
     action = "Show all puzzles";
   } else {
-    text = `${count(order.length, "puzzle")} · ` + (status === "due" ? "Due reviews first, then new positions." : "Big, recent mistakes first.");
+    text = `${count(order.length, "puzzle")} · ` + (session.original ? "Shuffled" : status === "due" ? "Due reviews first, then new positions." : "Big, recent mistakes first.");
   }
   if (!counts.all && filtered && !changed) action = "Clear filters";
+  if (!counts.all && session.set && !filtered && !changed) action = "All sets";
   if (!counts.all && session.theme && !changed) action = "All themes";
+  if (!counts.all && session.level && !changed) action = "Any level";
   $("puzzles-text").textContent = text;
   $("puzzle-action").hidden = !action;
   $("puzzle-action").textContent = action;
@@ -175,7 +214,7 @@ async function showPage(index, open = false) {
     const page = entries.length ? await core("puzzlePage", current.profile, entries) : [];
     if (current !== session || mine !== pageRequest || current.profile !== board.profile() || (open && game !== board.game())) return;
     current.offset = offset;
-    current.list = page.map((p, i) => ({ ...p, position: entries[i].position }));
+    current.list = page.map((p, i) => ({ ...p, position: entries[i].position, level: entries[i].level }));
   }
   if (open) openPuzzle(current.list[index - offset]);
   else {
@@ -195,7 +234,7 @@ function renderList() {
     const button = el("button", { className: "open" },
       `Move ${p.number} against ${opponent(p)}`,
       el("span", { className: "hint", textContent: `${formatDate(p.end_time)}, ${p.time_class}` }),
-      el("span", { className: "hint", textContent: describeState(p) }));
+      el("span", { className: "hint", textContent: [p.level, describeState(p)].filter(Boolean).join(" · ") }));
     if (open?.position === p.position) button.setAttribute("aria-current", "true");
     button.addEventListener("click", guard(() => openPuzzle(p)));
     return el("li", {}, button);
@@ -212,7 +251,8 @@ function nextIndex() {
 
 function openPuzzle(p) {
   if (!p || board.profile() !== session?.profile) return;
-  const practice = recorded.get(p.position) > Date.now() / 1000;
+  const guided = training.mode() === "guided";
+  const practice = guided || recorded.get(p.position) > Date.now() / 1000;
   // Shaped like a game, so that the board code works, but holding only what may be seen.
   const opened = board.open({
     puzzle: p, over: false, recorded: practice, openedAt: performance.now(), id: null, fens: p.fens, moves: p.moves, color: p.color,
@@ -220,9 +260,18 @@ function openPuzzle(p) {
   });
   if (!opened) return;
   session.started = true;
+  training.opened();
   $("puzzle-title").textContent = `Find the best move for ${capital(p.color)}`;
-  $("puzzle-about").textContent = `Move ${p.number} against ${opponent(p)}, ${formatDate(p.end_time)}. You played ${p.played}.`
-    + (practice ? " Practice only · first try already counted." : "");
+  $("puzzle-about").textContent = `Move ${p.number} against ${opponent(p)}, ${formatDate(p.end_time)}.`
+    + (training.mode() === "blind" ? "" : ` You played ${p.played}.`)
+    + (guided ? " Guided practice · unscored." : practice ? " Practice only · already attempted or hinted." : "");
+  if (guided) {
+    recorded.set(p.position, Math.max(recorded.get(p.position) ?? 0, Date.now() / 1000 + 600));
+    const game = board.game();
+    core("puzzleHint", board.profile(), { gameId: p.game_id, ply: p.ply, position: p.position }).then((tip) => {
+      if (game === board.game() && !game.over) $("puzzle-about").append(" " + tip);
+    }).catch(showError);
+  }
   resetPuzzle();
   renderList();
   if (matchMedia("(max-width: 1100px)").matches) $("board").scrollIntoView({ block: "start" });
@@ -234,7 +283,7 @@ function showResult(text, state = "") {
 }
 
 function resetPuzzle() {
-  $("puzzle-drill").hidden = true;
+  $("puzzle-drill").hidden = $("puzzle-compare").hidden = true;
   showResult("");
   $("puzzle-retry").hidden = true;
   $("puzzle-show").hidden = false;
@@ -254,6 +303,7 @@ export async function guessMove(move) {
     throw error;
   }
   if (board.game() !== game || board.tried() !== move) return;
+  game.firstGuess ??= move.uci;
   const lost = result.cpl === null ? "" : ` It loses ${result.cpl} centipawns.`;
   finish(result, {
     best: `${move.san} is the best move.`,
@@ -295,8 +345,9 @@ async function check(game, guess) {
     const item = session?.order.find((p) => p.position === position);
     if (item) {
       item.state = result.state;
+      item.level = result.level;
       const visible = session.list.find((p) => p.position === position);
-      if (visible) Object.assign(visible, result.state);
+      if (visible) Object.assign(visible, result.state, { level: result.level });
       renderList();
     }
     // A failed or slow counter refresh must not block feedback on the move.
@@ -307,10 +358,10 @@ async function check(game, guess) {
 
 function finish(result, text) {
   const over = result.correct || result.verdict === "shown";
-  $("puzzle-drill").hidden = !over;
+  $("puzzle-drill").hidden = $("puzzle-compare").hidden = !over;
   if (over && result.best_line.includes(" ")) text += ` Best line: ${result.best_line}.`;
   if (over && result.themes?.length) text += " Engine move · " + result.themes.map((t) => t.name + ": " + t.why).join(" ");
   showResult(text, result.correct ? "right" : over ? "" : "wrong");
   $("puzzle-retry").hidden = $("puzzle-show").hidden = over;
-  if (over) board.endPuzzle();
+  if (over) { board.endPuzzle(); training.finished(result); }
 }

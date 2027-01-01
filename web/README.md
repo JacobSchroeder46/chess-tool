@@ -61,6 +61,22 @@ repetition, trends, and backups. Only here:
   **Refresh list** uses the latest ranking. Changing the status, filters or
   profile also starts a new list. Reopening a position during the same profile
   visit is practice until its next review. Accuracy and streaks are profile-wide.
+- **Training options and sets** saves the current puzzle list across all pages.
+  Use **Save to a set** on an individual puzzle to adjust membership. The same
+  position shares its history across games and sets. Shuffle keeps the current
+  list together. Hide game move removes the reminder of your original move.
+  Guided practice identifies the piece and skips scoring. Reopening the hinted
+  puzzle during the next ten minutes of this visit also counts as practice.
+- **Level** follows your recorded results. Untried positions are New. A miss
+  or reveal makes a puzzle Hard, one solve makes it Medium and two consecutive
+  solves make it Easy. After solving or revealing, edit your themes or level
+  under **Sets, themes and difficulty**. Clear overrides to use automatic labels.
+- **Compare lines** steps through the saved best move, the game move and a
+  different first try. Arrow keys step and Home rewinds. Explanations and
+  material changes follow the board. Scores refer to the initial decision
+  from White’s point of view. **Recheck with Stockfish** compares alternatives
+  with the same tolerance as puzzle grading. Each search has a time limit.
+  Rechecking leaves the original analysis, attempts and schedule intact.
 
 ## Keeping a profile
 
@@ -72,6 +88,8 @@ original PGN files separately. On the new device create the matching profile,
 sync or import the games, then import the JSON. Older backups still work.
 Repertoire choices, plans and recall history restore independently of the
 games. A newer repertoire record takes precedence for the same position.
+Puzzle sets and personal labels merge by latest edit. A saved position becomes
+playable when a matching analyzed puzzle is available under the current filters.
 Analyses require matching game revisions. Reviews from changed revisions
 can be reattached explicitly at a matching board. There is no cloud sync.
 

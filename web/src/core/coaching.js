@@ -11,6 +11,8 @@ import { readBoards, replay } from "./pgn.js";
 import { positionFen, positionKey, writeUci } from "./position.js";
 import * as history from "./puzzle-history.js";
 import { motifs } from "./motifs.js";
+import { personalLevels, trainingData } from "./training.js";
+import { acceptable } from "./lesson.js";
 import { capped, gradeMove, scoreText, tenth, whole } from "./quality.js";
 
 const MIN_GAMES = 5; // below this an opening gets no verdict
@@ -22,8 +24,6 @@ const WINNING_CP = 200; // an endgame entered with this much is one to win...
 const WINNING_MATERIAL = 2; // ...or with this many pawns of material, if not analyzed
 const MIN_PHASE_MOVES = 30;
 
-const ACCEPT_CPL = 50; // a puzzle answer this close to the best move is right...
-const ACCEPT_WIN_DROP = 2.5; // ...as is one that hardly changes the winning chances
 const SHORT_MATE = 5; // a missed mate that cost nothing is only a puzzle if it was this short
 const MISSED_MATE_WEIGHT = 30; // so that missed mates in won positions aren't ranked last
 const RECENCY_HALF_LIFE = 180 * 86400; // a mistake half a year older counts half as much
@@ -207,10 +207,10 @@ function focusPoints(phases, endgames) {
  * puzzles, then ones that went wrong too recently to be due. The answers are left
  * out, so that the page can't give them away.
  */
-export async function puzzleSelection(archive, profile, params, status = "all", theme = "") {
+export async function puzzleSelection(archive, profile, params, status = "all", theme = "", { set = "", level = "" } = {}) {
   if (!LISTS.includes(status)) throw new Error(`The list should be one of ${LISTS.join(", ")}`);
-  const [chosen, summaries, attempts] = await Promise.all(
-    [archive.find(profile, params), archive.summaries(profile), history.loadAttempts(archive, profile)]);
+  const [chosen, summaries, attempts, { sets, labels }] = await Promise.all(
+    [archive.find(profile, params), archive.summaries(profile), history.loadAttempts(archive, profile), trainingData(archive, profile)]);
   const states = history.puzzleStates(attempts);
   const mistakes = chosen.flatMap((game) => (summaries.get(game.id)?.puzzles ?? []).map((puzzle) => ({ ...puzzle, game })));
   const newest = mistakes.reduce((latest, { game }) => Math.max(latest, game.sort_time), 0);
@@ -222,11 +222,19 @@ export async function puzzleSelection(archive, profile, params, status = "all", 
   for (const item of mistakes.sort(orderBy((item) => [-item.rank, -item.game.id, item.ply]))) {
     if (!unique.has(item.position)) unique.set(item.position, { ...item, state: states.get(item.position) ?? history.UNTRIED });
   }
-  const themes = {};
-  for (const entry of unique.values()) {
-    for (const name of entry.themes) themes[name] = (themes[name] ?? 0) + 1;
+  const personal = personalLevels(attempts), selected = sets.find((s) => s.id === set);
+  const members = set ? new Set(selected?.positions) : null;
+  const inSet = [...unique.values()].filter((entry) => !members || members.has(entry.position));
+  const themes = new Map(), levels = { New: 0, Easy: 0, Medium: 0, Hard: 0 };
+  for (const entry of inSet) {
+    const custom = labels.get(entry.position);
+    if (custom?.themes.length) entry.themes = custom.themes;
+    entry.level = custom?.difficulty || personal.get(entry.position) || "New";
+    for (const name of entry.themes) themes.set(name, (themes.get(name) ?? 0) + 1);
   }
-  const all = [...unique.values()].filter((item) => !theme || item.themes.includes(theme));
+  const themed = inSet.filter((item) => !theme || item.themes.includes(theme));
+  for (const entry of themed) levels[entry.level]++;
+  const all = themed.filter((item) => !level || item.level === level);
   const urgency = ({ due, last_result }) => (due ? 0 : last_result === null ? 1 : 2);
   const groups = {
     all,
@@ -241,11 +249,13 @@ export async function puzzleSelection(archive, profile, params, status = "all", 
     if (!state.due && (next_review === null || state.due_at < next_review)) next_review = state.due_at;
   }
   return {
-    occurrences: mistakes.length, distinct: unique.size, themes, next_review,
+    occurrences: mistakes.length, distinct: unique.size, themes: Object.fromEntries(themes), next_review,
+    sets: sets.map(({ id, name, positions }) => ({ id, name, size: positions.length })),
+    inSet: inSet.length, themed: themed.length, levels,
     counts: Object.fromEntries(Object.entries(groups).map(([name, group]) => [name, group.length])),
     progress: history.progress(attempts),
     // Freeze the order without replaying every game or sending any solutions.
-    order: groups[status].map(({ game, ply, position, state }) => ({ game_id: game.id, ply, position, state })),
+    order: groups[status].map(({ game, ply, position, state, level }) => ({ game_id: game.id, ply, position, state, level })),
   };
 }
 
@@ -296,7 +306,9 @@ export async function checkGuess(archive, profile, { gameId, ply, guess, timeTak
   if (expectedPosition && (result.correct || guess === null)) result.themes = motifs(before.position, before.best_move_uci);
   if (timeTaken !== null) {
     const outcome = result.correct ? "solved" : guess === null ? "revealed" : "failed";
+    const label = expectedPosition && await archive.get("training", [profile, "label", position]);
     const attempts = await history.recordAttempt(archive, profile, position, outcome, timeTaken);
+    if (expectedPosition) result.level = label?.difficulty || personalLevels(attempts).get(position);
     result.state = history.puzzleStates(attempts).get(position);
     result.progress = history.progress(attempts);
   }
@@ -330,7 +342,7 @@ async function judge({ boards, ucis, chess960 }, ply, guess, row, played, depth,
     engine.close();
   }
   const grade = gradeMove(before, score, pos.turn === "white");
-  const correct = grade.missed !== "missed_mate" && (grade.cpl <= ACCEPT_CPL || grade.win_drop < ACCEPT_WIN_DROP);
+  const correct = acceptable(grade);
   return {
     position, verdict: correct ? "good" : "wrong", correct, cpl: grade.cpl, text: scoreText(score),
     misses_mate: grade.missed === "missed_mate", ...(correct ? answer : {}),

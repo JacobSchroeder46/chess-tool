@@ -52,7 +52,7 @@
   <label>Backup file <input name="file" type="file" accept=".json" required></label>
   <button>Import Backup</button>
   <p id="backup-result" role="status"></p>
-  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle history, reviews, practice attempts, opening repertoire and recall history, notes, tags and saved filters. Keep original PGNs separately. Create the same profile and sync or import games before restoring game analyses. Your repertoire can be restored on its own. Newer edits take priority.</p>
+  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle sets, personal labels, puzzle history, reviews, practice attempts, opening repertoire and recall history, notes, tags and saved filters. Keep original PGNs separately. Create the same profile and sync or import games before restoring game analyses. Your repertoire can be restored on its own. Newer edits take priority.</p>
 </form>
 
 <p id="message" class="panel error" role="alert" hidden></p>
@@ -312,12 +312,31 @@
       <div id="trends-content"></div>
     </div>
     <div id="puzzles" role="tabpanel" aria-labelledby="tab-puzzles" hidden>
-      <div class="bar">
+      <div class="bar" id="training-filters">
+        <label class="inline">Set <select id="puzzle-set"><option value="">All puzzles</option></select></label>
         <label class="inline">Show <select id="puzzle-status"><option value="due">Due / Unsolved</option><option value="failed">Failed</option><option value="solved">Solved</option><option value="all">All</option></select></label>
         <label class="inline">Theme <select id="puzzle-theme"><option value="">All themes</option></select></label>
-        <span class="spacer"></span>
-        <span id="puzzle-progress" role="status"></span>
+        <label class="inline">Level <select id="puzzle-level"><option value="">Any level</option><option>New</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
       </div>
+      <details id="training-options">
+        <summary>Training options and sets</summary>
+        <div class="bar">
+          <label class="inline">Next puzzle <select id="puzzle-mode">
+            <option value="standard">Standard</option><option value="guided">Guided practice</option><option value="blind">Hide game move</option>
+          </select></label>
+          <button id="puzzle-mix">Shuffle list</button>
+        </div>
+        <p class="hint">Guided practice gives a piece hint and skips scoring. New means untried. A miss or reveal makes a puzzle Hard. One solve makes it Medium and two consecutive solves make it Easy. You can change these labels after solving.</p>
+        <form id="set-form" class="bar">
+          <input id="set-name" aria-label="Puzzle set name" placeholder="Name this set" required maxlength="64" autocomplete="off">
+          <button class="primary" id="set-create">Save this list</button>
+          <button id="set-rename" type="button" hidden>Rename</button>
+          <button id="set-delete" type="button" hidden>Delete set</button>
+        </form>
+        <p id="set-details" class="hint"></p>
+      </details>
+      <p id="set-feedback" role="status" class="hint"></p>
+      <p id="puzzle-progress" role="status"></p>
       <div id="coverage">
         <div class="bar">
           <span id="coverage-text" role="status"></span>
@@ -418,9 +437,25 @@
               <button id="puzzle-retry" class="primary">Try again</button>
               <button id="puzzle-show">Show answer</button>
               <button id="puzzle-next">Next puzzle</button>
+              <button id="puzzle-compare" hidden>Compare lines</button>
               <button id="puzzle-game">Open full game</button>
               <button id="puzzle-drill" hidden>Train this position</button>
             </div>
+            <details id="puzzle-organize">
+              <summary>Save to a set</summary>
+              <div id="set-membership"></div>
+              <form id="single-set" class="bar">
+                <input id="single-name" aria-label="New set name" placeholder="New set name" required maxlength="64" autocomplete="off">
+                <button>Create</button>
+              </form>
+              <form id="label-form" hidden>
+                <label>My themes<input id="my-themes" placeholder="Fork, Pin" maxlength="491" autocomplete="off"></label>
+                <label>My difficulty<select id="my-level"><option value="">Automatic</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
+                <p class="hint">Separate themes with commas. Leave blank to restore automatic tags.</p>
+                <button>Save labels</button>
+              </form>
+              <p id="organize-feedback" class="hint" role="status"></p>
+            </details>
           </div>
           <div id="practice">
             <h2>Practice</h2>
@@ -489,6 +524,29 @@
     </div>
   </section>
 </main>
+<dialog id="lesson" aria-labelledby="lesson-title">
+  <div class="bar"><h2 id="lesson-title">Compare lines</h2><span class="spacer"></span><button id="lesson-close">Close</button></div>
+  <p class="hint" id="lesson-summary"></p>
+  <div id="lesson-body" hidden>
+    <div>
+      <div id="lesson-board" class="board" role="img"></div>
+      <div class="controls">
+        <button id="lesson-start">Start</button>
+        <button id="lesson-prev" aria-label="Previous move">◀</button>
+        <span id="lesson-at"></span>
+        <button id="lesson-next" aria-label="Next move">▶</button>
+        <button id="lesson-flip">Flip</button>
+      </div>
+    </div>
+    <div>
+      <div id="lesson-branches"></div>
+      <p id="lesson-why" role="status"></p>
+      <p class="hint" id="lesson-material"></p>
+      <button id="lesson-deep">Recheck with Stockfish</button>
+      <p class="hint" id="lesson-status" role="status"></p>
+    </div>
+  </div>
+</dialog>
 <dialog id="recall" aria-labelledby="recall-title">
   <div class="bar"><h2 id="recall-title">Opening recall</h2><span class="spacer"></span><button id="recall-close">Close</button></div>
   <p id="recall-turn"></p>

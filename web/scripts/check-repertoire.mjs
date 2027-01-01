@@ -91,7 +91,7 @@ try {
   await wait("#rep-stats", "3 prepared");
   await download("#rep-export");
   await click("#show-backup");
-  await get("#profile-counts dd").last().filter({ hasText: "3" }).waitFor();
+  await get("#profile-counts dd").nth(6).filter({ hasText: "3" }).waitFor();
   const backup = await download("#export-data");
   await create();
   await click("#show-backup");

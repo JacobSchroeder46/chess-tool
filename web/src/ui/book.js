@@ -5,6 +5,7 @@ import { $, el, guard, hint } from "./dom.js";
 export function createBook(id, play) {
   const area = $(id), title = el("strong"), list = el("div", { className: "book-list" });
   const input = el("input", { type: "search", placeholder: "Find a continuation by name or ECO" });
+  input.disabled = true;
   input.setAttribute("aria-label", "Search opening continuations from this position");
   const note = hint("");
   area.append(title, input, list, note);
@@ -44,6 +45,7 @@ export function createBook(id, play) {
   return (fen) => {
     if (current !== fen) input.value = "";
     current = fen;
+    input.disabled = !fen;
     serial++;
     title.textContent = "";
     if (fen) return refresh();

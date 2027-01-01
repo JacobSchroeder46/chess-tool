@@ -34,7 +34,7 @@ export function scoreText(score) {
   if (score.mate === 0) return score.cp > 0 ? "1-0" : "0-1";
   if (score.mate !== null) return `#${score.mate}`;
   const pawns = (score.cp ?? 0) / 100;
-  return score.best ? `${pawns < 0 ? "-" : "+"}${Math.abs(pawns).toFixed(2)}` : "½-½";
+  return score.best || score.cp ? `${pawns < 0 ? "-" : "+"}${Math.abs(pawns).toFixed(2)}` : "½-½";
 }
 
 /**
