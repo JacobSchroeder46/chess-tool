@@ -980,9 +980,26 @@ $("pv-settings").onclick = () => disclose("pv-settings", "pv-options");
 let trendsRequest = 0;
 async function loadTrends() {
   const mine = ++trendsRequest;
+  const key = profile;
   const gap = $("session-gap");
-  const data = await core("trends", profile, filterParams(), gap.value && gap.checkValidity() ? gap.value : undefined);
-  if (mine === trendsRequest) renderTrends(data, showGames);
+  const gapValue = gap.value && gap.checkValidity() ? gap.value : undefined;
+  const params = filterParams();
+  const [data, habits] = await Promise.all([
+    core("trends", key, params, gapValue),
+    core("habitsReport", key, params, gapValue),
+  ]);
+  if (mine === trendsRequest && key === profile) {
+    renderTrends(data, showGames, {
+      habits,
+      profileKey: key,
+      openGame: async (id) => {
+        if (key !== profile) return;
+        showView("games");
+        await openGame(id, 0);
+        $("board").scrollIntoView({ block: "start" });
+      },
+    });
+  }
 }
 
 $("session-gap").value = localStorage.getItem("session-gap") ?? $("session-gap").value;

@@ -1,6 +1,7 @@
 // The Trends tab: sessions, tilt, time of day and opponents.
 
 import { $, SITES, cells, el, focus, formatDate, heading, hint, percent, resultBar, resultLegend, table, tiles } from "./dom.js";
+import { renderHeatmap, renderSessionDepth } from "./habits.js";
 
 const OPPONENT_LISTS = {
   most_played: "Most played", nemeses: "Worst results", took_rating: "Took the most rating", gave_rating: "Gave the most rating",
@@ -8,7 +9,7 @@ const OPPONENT_LISTS = {
 let opponentList = "most_played";
 
 /** showOpponent({opponent, source}) lists the games against an opponent. */
-export function renderTrends(data, showOpponent) {
+export function renderTrends(data, showOpponent, { habits = null, profileKey = "", openGame = null } = {}) {
   const { overall, sessions, opponents } = data;
   const resultTable = (title, rows) => table([title, "Games", "Win / draw / loss %", "Score"],
     rows.map((r) => el("tr", {}, ...cells(r.label, r.games, r.games ? resultBar(r) : "–", percent(r.score)))));
@@ -24,9 +25,18 @@ export function renderTrends(data, showOpponent) {
     parts.push(resultLegend(),
       heading("Tilt and fatigue"), ...data.notes.map(focus),
       resultTable("Losses in a row before the game", data.tilt), resultTable("Point in the session", data.fatigue),
-      hint("Sessions and losing streaks include all your live games. Your filters choose which of them are counted."),
-      heading("When you play"), resultTable("Time of day", data.hours), resultTable("Day", data.days),
-      hint("By the start of each game, in your local time."));
+      hint("Sessions and losing streaks include all your live games. Your filters choose which of them are counted."));
+    if (habits) parts.push(renderSessionDepth(habits, profileKey));
+    parts.push(heading("When you play"));
+    if (habits && openGame) {
+      parts.push(renderHeatmap(habits, openGame),
+        el("details", { className: "habits-details" },
+          el("summary", { textContent: "Detailed time-of-day and weekday tables" }),
+          resultTable("Time of day", data.hours), resultTable("Day", data.days)));
+    } else {
+      parts.push(resultTable("Time of day", data.hours), resultTable("Day", data.days));
+    }
+    parts.push(hint("By the start of each game, in your local time."));
   } else {
     parts.push(hint("No live games match these filters."));
   }

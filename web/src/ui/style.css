@@ -411,6 +411,29 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .structure-example-actions button { padding: 4px 9px; font-size: 13px; }
 .structure-method { margin-top: 10px; font-size: 13px; }
 .structure-method p { margin-top: 6px; }
+.habits-details { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; min-width: 0; }
+.habits-details > summary { font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.habits-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; min-width: 0; }
+.habits-rule-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 5px; font-size: 14px; }
+.habits-control-switcher { margin: 2px 0; }
+#habits-heatmap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 10px; min-width: 0; }
+.heatmap-wrap { overflow-x: auto; }
+.heatmap-grid { display: grid; grid-template-columns: 38px repeat(6, minmax(46px, 1fr)); gap: 4px; align-items: stretch; min-width: 320px; }
+.heatmap-col, .heatmap-row { font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.heatmap-row { justify-content: flex-start; font-weight: 600; }
+.heatmap-cell { display: grid; place-items: center; padding: 5px 2px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); font-variant-numeric: tabular-nums; line-height: 1.15; min-width: 0; }
+.heatmap-cell b { font-size: 12px; font-weight: 650; }
+.heatmap-cell small { font-size: 10px; color: var(--muted); }
+.heatmap-cell.empty { opacity: .45; }
+.heatmap-cell.small { background: var(--bg); }
+.heatmap-cell.good { background: color-mix(in srgb, var(--win) 18%, var(--surface)); border-color: color-mix(in srgb, var(--win) 45%, var(--line)); }
+.heatmap-cell.mid { background: color-mix(in srgb, var(--draw) 20%, var(--surface)); }
+.heatmap-cell.bad { background: color-mix(in srgb, var(--loss) 18%, var(--surface)); border-color: color-mix(in srgb, var(--loss) 45%, var(--line)); }
+.heatmap-cell[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.heatmap-cell[aria-pressed=true] small { color: inherit; opacity: .9; }
+.heatmap-detail { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+.heatmap-games { display: flex; flex-wrap: wrap; gap: 6px; }
+.heatmap-games button { font-size: 12px; padding: 4px 8px; white-space: normal; text-align: left; }
 #endgame-drill { width: min(560px, 98vw); max-width: 98vw; }
 #endgame-drill::backdrop { background: var(--bg); }
 #endgame-drill .bar { gap: 6px; }

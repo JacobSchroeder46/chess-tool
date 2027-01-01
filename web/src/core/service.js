@@ -5,6 +5,7 @@ import { exportUserData, importUserData, profileSummary } from "./backup.js";
 import { answerClockDrill, beginClockDrill, timeManagement } from "./clock.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
 import { beginEndgameDrill, endgameReport, reviewEndgameDrill } from "./endgames.js";
+import { habitsReport } from "./habits.js";
 import { structureReport } from "./structures.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
@@ -135,6 +136,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
+      habitsReport: (profile, params, gapMinutes) => habitsReport(archive, profile, params, gapMinutes),
       puzzles: (profile, params, status, limit) => puzzles(archive, profile, params, status, limit),
       puzzleSelection: (profile, params, status, theme, options) => puzzleSelection(archive, profile, params, status, theme, options),
       editTraining: (profile, change) => editTraining(archive, profile, change),

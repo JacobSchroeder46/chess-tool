@@ -231,6 +231,23 @@ analyzed games, and source games. Choose **Open** to jump to the exact move
 where the structure formed, or **Practice** to open that board with **Play
 From Here** ready against Stockfish.
 
+## Schedule heatmap, fatigue and break rules
+
+In **Trends**, **When you play** displays a joint 7×6 day-of-week by
+four-hour heatmap in your local timezone with sample counts per cell. Switch
+between **Score** and **CPL** (when analyzed games are available) and click
+any populated cell to inspect its score, uncertainty margin, analyzed error
+rate, and recent games. Shading applies only once a cell has at least three
+games.
+
+Under **Tilt and fatigue**, expand **Break-rule check & finer losing streaks**
+to view 0, 1, 2, 3 and 4+ consecutive-loss buckets (with ± uncertainty margins
+and analyzed CPL) and test a personal stop-after-N-losses rule against your
+archive. Expand **Game-by-game session fatigue & quality** to see Games 1
+through 7+ with analysis coverage and CPL, optionally isolated to a single
+consistent time control. Daily games are excluded from sessions and local-hour
+slots.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
@@ -268,6 +285,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
+    node scripts/check-habits.mjs
 
 ## Publishing
 
@@ -306,6 +324,7 @@ export a backup before and import it after.
 | `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |
+| `src/core/habits.js` | Joint schedule heatmap, per-control fatigue curve and break-rule check. |
 | `src/core/engine.js`, `jobs.js` | Stockfish over UCI, and its queue. |
 | `src/config.js` | The link to the source code. |
 | `test/reference.json`, `coaching.json` | Results of the Python version, which the tests compare with. Made by the scripts in `scripts/` from made-up and public games. |
