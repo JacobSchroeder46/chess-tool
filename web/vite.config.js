@@ -56,7 +56,17 @@ export default defineConfig({
   plugins: [publishEngine],
   define: { __ENGINE_PATH__: JSON.stringify(`engine/${version}/${ENGINE}.js`) },
   build: { target: "es2022", assetsInlineLimit: 0, modulePreload: { polyfill: false } },
-  worker: { format: "es" },
+  // The lazy opening book and advisor share chess code with the archive.
+  // Keep that code outside the worker entry. Re-importing the entry under
+  // a second module URL would replace self.onmessage and lose its service.
+  worker: {
+    format: "es",
+    rolldownOptions: {
+      output: {
+        codeSplitting: { groups: [{ name: "archive", test: /[\\/]core[\\/]service\.js$/ }] },
+      },
+    },
+  },
   preview: { headers: headersForEveryFile() },
   test: { include: ["test/**/*.test.js"], setupFiles: ["fake-indexeddb/auto"] },
 });

@@ -337,6 +337,15 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
     node scripts/check-habits.mjs
+    node scripts/check-navigation.mjs
+
+The navigation check switches from Openings to Trends with a 100-game
+filter and verifies that the report refreshes. For the WebKit version, run
+`npx playwright-core install webkit` once, then
+`node scripts/check-navigation.mjs --webkit`. The local test gives the
+worker a distinct entry URL to catch accidental imports of its startup code
+by the opening book. Add `--live` to check normal navigation on the public
+site in a fresh browser profile.
 
 ## Publishing
 
