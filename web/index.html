@@ -44,15 +44,29 @@
   <div id="profile-summary">
     <div class="bar"><strong id="saved-profile"></strong><button type="button" id="refresh-profile">Refresh counts</button></div>
     <dl id="profile-counts" role="status"></dl>
-    <p class="hint">Progress saves automatically here. Use the same browser profile and device to return. Live lines are temporary. Choose Analyze game to save a full analysis and rate each drill to record it.</p>
+    <p class="hint" id="storage-usage"></p>
     <p class="hint" id="storage-state"></p>
+    <button type="button" id="persist-storage" hidden>Request persistent storage</button>
     <p class="hint" id="last-export"></p>
   </div>
-  <button type="button" class="primary" id="export-data">Export Backup (.json)</button>
-  <label>Backup file <input name="file" type="file" accept=".json" required></label>
-  <button>Import Backup</button>
+  <div class="backup-actions">
+    <strong>Save a copy</strong>
+    <p class="hint">Full backup saves every game and all progress. Progress only skips the original games.</p>
+    <div class="bar">
+      <button type="button" class="primary" id="export-archive">Full backup</button>
+      <button type="button" id="export-data">Progress only</button>
+    </div>
+    <p class="hint">Keep the JSON file somewhere private. It’s unencrypted and includes your notes.</p>
+  </div>
+  <div class="backup-actions">
+    <strong>Restore a backup</strong>
+    <p class="hint">A full backup works in an empty profile. For older or progress-only files, add the games first. We keep existing games and newer edits.</p>
+    <div class="bar">
+      <input name="file" type="file" accept=".json" aria-label="JSON backup file" required>
+      <button id="restore-backup">Import backup</button>
+    </div>
+  </div>
   <p id="backup-result" role="status"></p>
-  <p class="hint">Export before clearing site data or switching browsers. The file includes analyses, puzzle sets, personal labels, puzzle history, reviews, practice attempts, opening repertoire, recall history, completed Stockfish rounds, notes, tags and saved filters. Keep original PGNs separately. Create the same profile and sync or import games before restoring game analyses. Your repertoire can be restored on its own. Newer edits take priority.</p>
 </form>
 
 <p id="message" class="panel error" role="alert" hidden></p>

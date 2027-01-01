@@ -15,6 +15,7 @@ import { cleanRepertoire } from "./repertoire.js";
 import { cleanTraining } from "./training.js";
 import { RESULTS } from "./puzzle-history.js";
 import { gradeGame } from "./quality.js";
+import { PORTABLE, mergeLibrary, prepareLibrary, snapshotLibrary } from "./portable.js";
 
 const FORMAT = "chess-archive-user-data", VERSION = 1;
 
@@ -34,10 +35,11 @@ export async function profileSummary(archive, profile) {
     practice: studies.reduce((sum, s) => sum + s.attempts.length, 0) };
 }
 
-export async function exportUserData(archive, profile) {
-  const games = new Map((await archive.games(profile)).map((game) => [game.id, game]));
-  const [{ username }, annotations, filters, attempts, analyses, studies, repertoire, training] = await transact(
-    archive.db, ["profiles", "notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire", "training"], "readonly", (tx) => Promise.all([
+export async function exportUserData(archive, profile, full = false) {
+  const stores = ["profiles", "games", "notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire", "training"];
+  if (full) stores.push("pgns");
+  const [{ username, lichess_username }, annotations, filters, attempts, analyses, studies, repertoire, training, snapshot] = await transact(
+    archive.db, stores, "readonly", (tx) => Promise.all([
       done(tx.objectStore("profiles").get(profile)),
       done(tx.objectStore("notes_tags").index("profile").getAll(profile)),
       done(tx.objectStore("saved_filters").getAll(startingWith(profile))),
@@ -46,12 +48,17 @@ export async function exportUserData(archive, profile) {
       done(tx.objectStore("studies").getAll(startingWith(profile))),
       done(tx.objectStore("repertoire").getAll(startingWith(profile))),
       done(tx.objectStore("training").getAll(startingWith(profile))),
+      done(tx.objectStore("games").index("profile").getAll(profile)).then(async (rows) =>
+        ({ rows, library: full ? await snapshotLibrary(tx, rows) : null })),
     ]));
-  // Games are named by their address: ids differ from one database to the next.
-  const address = (id) => ({ url: games.get(id).url ?? null, uuid: games.get(id).uuid ?? null });
+  const games = new Map(snapshot.rows.map((game, index) => [game.id, { ...game, index }]));
+  // The portable file uses local array offsets even for games without a URL.
+  const address = (id) => full ? { game_index: games.get(id).index, pgn_sha256: games.get(id).pgn_sha256 }
+    : { url: games.get(id).url ?? null, uuid: games.get(id).uuid ?? null };
   const byTime = (a, b) => games.get(a.game_id).sort_time - games.get(b.game_id).sort_time;
   return {
-    format: FORMAT, version: VERSION, username, exported_at: nowIso(),
+    format: full ? PORTABLE : FORMAT, version: VERSION, username, exported_at: nowIso(),
+    ...(full && { library: snapshot.library, lichess_username: lichess_username ?? "" }),
     training: training.map(({ profile, ...record }) => record),
     repertoire: repertoire.map(({ root, path, choices, attempts, updated }) => ({ root, path, choices, attempts, updated })),
     studies: studies.map(({ profile, game_id, ...study }) => ({ ...address(game_id), ...study })),
@@ -81,7 +88,7 @@ const CHECKS = {
   games: (item) => isTextOrNull(item.url, 500) && isTextOrNull(item.uuid, 100) && isTextOrNull(item.note, 20_000)
     && isTextOrNull(item.note_updated_at, 40) && Array.isArray(item.tags ?? []) && (item.tags ?? []).every((tag) => isText(tag, 50)),
   saved_filters: (item) => isText(item.name, 60) && item.name.trim() !== "" && isText(item.saved_at, 40)
-    && typeof item.params === "object" && item.params !== null && Boolean(cleanFilters(item.params)),
+    && typeof item.params === "object" && item.params !== null && !Array.isArray(item.params) && Boolean(cleanFilters(item.params)),
   puzzle_attempts: (item) => isText(item.position, 120) && item.position !== "" && RESULTS.includes(item.result)
     && (item.test === undefined || (isText(item.test, 40) && item.test.trim().length > 0))
     && Number.isFinite(item.attempted_at) && item.attempted_at > 0
@@ -94,8 +101,11 @@ const CHECKS = {
 
 /** Throws unless this is a complete backup file. */
 function checkBackup(data) {
-  if (data?.format !== FORMAT) throw new Error("That file isn't a user data backup.");
+  if (data?.format !== FORMAT && data?.format !== PORTABLE) throw new Error("That file isn't a user data backup.");
   if (data.version !== VERSION) throw new Error(`This backup has version ${data.version}, which this app can't read.`);
+  if (data.format === PORTABLE && ![data.studies, data.training, data.repertoire, data.analyses].every(Array.isArray)) {
+    throw new Error("This full backup is missing part of the profile.");
+  }
   if (data.studies !== undefined && !Array.isArray(data.studies)) throw new Error("Invalid studies in backup.");
   if (data.repertoire !== undefined && !Array.isArray(data.repertoire)) throw new Error("Invalid repertoire in backup.");
   if (data.training !== undefined && !Array.isArray(data.training)) throw new Error("Invalid puzzle sets in backup.");
@@ -117,29 +127,44 @@ const sorted = (params) => JSON.stringify(Object.entries(params).sort());
 /** Merge a backup file and count what it added. */
 export async function importUserData(archive, profile, data) {
   checkBackup(data);
+  const library = data.format === PORTABLE ? await prepareLibrary(data) : null;
   const counts = { notes: 0, tags: 0, saved_filters: 0, puzzle_attempts: 0, analyses: 0, kept_newer: 0, unknown_games: 0 };
   const uuids = new Map(), urls = new Map();
-  for (const game of await archive.games(profile)) {
+  for (const game of library ? [] : await archive.games(profile)) {
     if (game.uuid) uuids.set(game.uuid, game);
     if (game.url) urls.set(game.url, game);
   }
   const unknown = new Set();
   const find = (item) => {
+    if (library) {
+      if (!isWhole(item.game_index, 0, library.length - 1) || item.pgn_sha256 !== data.library[item.game_index].pgn_sha256) {
+        throw new Error("Invalid game reference in full backup.");
+      }
+      return library[item.game_index];
+    }
     const game = uuids.get(item.uuid) ?? urls.get(item.url);
     if (!game) unknown.add(item.uuid ?? item.url);
     return game;
   };
 
   // Grading an analysis needs the game's moves, so prepare them before the transaction.
-  const analyses = [];
+  const analyses = [], runs = new Set();
   for (const item of data.analyses ?? []) {
     const game = find(item);
+    if (library) {
+      const key = item.game_index + "/" + item.depth;
+      if (runs.has(key)) throw new Error("Duplicate analysis in full backup.");
+      runs.add(key);
+    }
     if (!game || game.pgn_sha256 !== item.pgn_sha256) continue;
-    const { boards, ucis } = readBoards((await archive.get("pgns", game.id)).pgn);
-    if (!boards.length || boards.length !== item.scores.length) continue;
+    const { boards, ucis } = readBoards(game.pgn ?? (await archive.get("pgns", game.id)).pgn);
+    if (!boards.length || boards.length !== item.scores.length) {
+      if (library) throw new Error("Analysis length does not match its game.");
+      continue;
+    }
     const scores = item.scores.map(([cp, mate, best, line]) => ({ cp, mate, best: best ?? null, line: line ?? null }));
     const { pgn_sha256, engine, depth, created_at, capped } = item;
-    analyses.push({ game_id: game.id, profile, pgn_sha256, engine, depth, created_at, capped, rows: gradeGame(boards, ucis, scores) });
+    analyses.push({ game, profile, pgn_sha256, engine, depth, created_at, capped, rows: gradeGame(boards, ucis, scores) });
   }
 
   const studies = [], checked = new Map();
@@ -149,14 +174,17 @@ export async function importUserData(archive, profile, data) {
     if (!game) continue;
     // Keep older revisions detached. The player can explicitly reattach them.
     if (game.pgn_sha256 === study.revision) {
-      if (!checked.has(game.id)) checked.set(game.id, replay((await archive.get("pgns", game.id)).pgn));
-      if (!matchesAnchor(checked.get(game.id), study)) throw new Error("A saved position does not match its game.");
+      if (!checked.has(game)) checked.set(game, replay(game.pgn ?? (await archive.get("pgns", game.id)).pgn));
+      if (!matchesAnchor(checked.get(game), study)) throw new Error("A saved position does not match its game.");
     }
-    studies.push({ ...study, game_id: game.id, profile });
+    studies.push({ ...study, game, profile });
   }
   const repertoire = (data.repertoire ?? []).map(cleanRepertoire);
   const training = (data.training ?? []).map(cleanTraining);
-  await transact(archive.db, ["notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire", "training"], "readwrite", async (tx) => {
+  const stores = ["notes_tags", "saved_filters", "puzzle_history", "analyses", "studies", "repertoire", "training"];
+  if (library) stores.push("profiles", "games", "pgns");
+  await transact(archive.db, stores, "readwrite", async (tx) => {
+    if (library) await mergeLibrary(tx, profile, library, data.lichess_username, counts);
     for (const row of training) {
       const store = tx.objectStore("training");
       const old = await done(store.get([profile, row.kind, row.id]));
@@ -179,7 +207,8 @@ export async function importUserData(archive, profile, data) {
       store.put({ ...row, profile });
       counts.repertoire = (counts.repertoire ?? 0) + 1;
     }
-    for (const study of studies) {
+    for (const { game, ...fields } of studies) {
+      const study = { ...fields, game_id: game.id };
       const store = tx.objectStore("studies");
       const old = await done(store.get(studyKey(profile, study.game_id, study)));
       if (old && old.updated >= study.updated) {
@@ -223,7 +252,9 @@ export async function importUserData(archive, profile, data) {
       store.put({ profile, position, result, attempted_at, time_taken_ms, ...(test && { test }) });
       counts.puzzle_attempts++;
     }
-    for (const run of analyses) {
+    for (const { game, ...run } of analyses) {
+      if (game.pgn_sha256 !== run.pgn_sha256) continue;
+      run.game_id = game.id;
       const store = tx.objectStore("analyses");
       if (await done(store.getKey([run.game_id, run.depth]))) continue;
       store.put(run);
@@ -232,5 +263,10 @@ export async function importUserData(archive, profile, data) {
   });
   counts.unknown_games = unknown.size;
   archive.changed(profile);
+  if (library) {
+    // Derived indexes are rebuildable. Never report a committed restore as lost.
+    try { await archive.indexPositions(profile); }
+    catch { counts.indexPending = true; }
+  }
   return counts;
 }

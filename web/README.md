@@ -313,11 +313,34 @@ slots.
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
-The **Backup** panel counts records saved in IndexedDB, including completed
-analyses, puzzle attempts and reviews. Export a JSON backup before clearing
-site data, moving to another device or changing the site address. Store
-original PGN files separately. On the new device create the matching profile,
-sync or import the games, then import the JSON. Older backups still work.
+Use **Backup → Full backup** before clearing site data, moving to another
+device or changing the site address. This downloads an unencrypted JSON file.
+Keep a private copy outside the browser. Check that the file actually arrived
+in Downloads. The date in the panel records a download request, and the panel
+reminds you after 30 days. The storage estimate covers all profiles on this
+site. You can request persistent storage in browsers that support it. Clearing
+site data still removes your profiles.
+
+1. Save any game notes and let imports and analysis finish. The full file
+   includes all stored games regardless of filters, their PGNs, the linked
+   Lichess name and all saved progress. Temporary lines, pending jobs, sync
+   cursors and device preferences stay out of the file.
+2. Open the app on the other device and create or select the matching profile.
+   Open **Backup**, select your JSON file and choose **Import backup**.
+   A full file works in an empty profile without a game sync. Importing again
+   merges the same records. The app asks before merging different profile names.
+3. Check the counts and reopen a saved game. **Progress only** keeps the older
+   JSON format for use with the Python app. For those files and older backups,
+   sync or import the original games before restoring their notes and analysis.
+
+The full restore checks PGN checksums and game references. A checksum can
+catch damaged data. Only open files from a source you trust. The app writes
+games and progress in one transaction, then rebuilds position indexes locally.
+If indexing stops, free storage and import the same file again. Existing games
+keep their local moves, and analyses for a different revision are skipped.
+Files are read in memory, with a 256 MiB JSON limit and a 64 MiB PGN import
+limit. Each individual PGN is limited to 4,194,304 characters.
+
 Repertoire choices, plans and recall history restore independently of the
 games. Completed Stockfish rounds travel with their recall attempts. A newer
 repertoire record takes precedence for the same position.
@@ -341,6 +364,7 @@ run the following from `web/`. This uses a temporary browser profile, synthetic
 games and the bundled Stockfish engine. Playwright is only needed for this check.
 
     npm install --no-save --ignore-scripts playwright-core
+    node scripts/check-backup.mjs
     node scripts/check-puzzles.mjs
     node scripts/check-study.mjs
     node scripts/check-repertoire.mjs
@@ -349,6 +373,12 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-structures.mjs
     node scripts/check-habits.mjs
     node scripts/check-navigation.mjs
+
+The backup check downloads a full file, rejects a damaged copy, restores
+twice offline in a fresh browser profile, then reloads to verify notes and
+tags. It accepts `--webkit` and `--live`. Dependabot is configured to check
+the web project's npm dependencies weekly. Review changes and run the tests
+before merging dependency updates.
 
 The navigation check switches from Openings to Trends with a 100-game
 filter and verifies that the report refreshes. For the WebKit version, run

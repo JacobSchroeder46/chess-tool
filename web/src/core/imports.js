@@ -218,6 +218,12 @@ export async function syncLichess(archive, profile, username, { fetch = globalTh
 
 /** Import a PGN file with games from Lichess, Chess.com or both. */
 export async function importPgn(archive, profile, username, text, { log }) {
+  if (text.includes("\0")) throw new ImportProblem("Use a plain UTF-8 PGN file.");
+  // Preflight before committing the first batch. Avoid a partial import if
+  // a later game is too large for the portable backup format.
+  for (const pgn of splitGames(text)) {
+    if (pgn.length > 4 * 1024 * 1024) throw new ImportProblem("A single game exceeds the PGN size limit.");
+  }
   const counts = { new: 0, changed: 0, already_here: 0, skipped: 0 };
   const reasons = new Map();
   let batch = [], read = 0;

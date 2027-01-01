@@ -52,6 +52,25 @@ form.panel .hint { flex-basis: 100%; }
 #profile-counts dt { font-size: 13px; color: var(--muted); }
 #profile-counts dd { margin: 0; font-weight: 650; font-size: 19px; color: var(--accent); }
 #backup-form label, #backup-form input { max-width: 100%; min-width: 0; }
+#backup-form { align-items: start; }
+.backup-actions { display: grid; flex: 1 1 350px; min-width: 0; gap: 9px; padding-top: 12px; border-top: 1px solid var(--line); }
+#backup-form .bar { gap: 7px; }
+#backup-form .bar input { flex: 1 1 200px; font-size: 14px; }
+#profile-summary .hint { margin-top: 5px; }
+#persist-storage { margin-top: 6px; font-size: 13px; }
+#last-export.stale { color: var(--warn); }
+#backup-result { flex-basis: 100%; overflow-wrap: anywhere; }
+#backup-result:empty { display: none; }
+#backup-result[data-error] { color: var(--bad); }
+@media (max-width: 600px) {
+  #backup-form { padding: 12px; }
+  #refresh-profile { font-size: 13px; padding: 6px; }
+  #profile-counts { gap: 4px; }
+  #profile-counts div { flex-direction: row-reverse; gap: 6px; align-items: baseline; justify-content: flex-end; padding: 5px 7px; }
+  #profile-counts dt { font-size: 12px; }
+  #profile-counts dd { font-size: 15px; }
+  .backup-actions { gap: 7px; }
+}
 .panel label, #filters label, #annotations label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
 .panel input, #filters select, #filters input, #annotations input, #annotations textarea { font-size: 15px; color: var(--text); }
 .error { color: var(--bad); }

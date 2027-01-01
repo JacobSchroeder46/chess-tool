@@ -2,6 +2,7 @@
 
 import { Archive } from "./archive.js";
 import { exportUserData, importUserData, profileSummary } from "./backup.js";
+import { backupDownload, checkFile, readBackupFile } from "./portable.js";
 import { answerClockDrill, beginClockDrill, timeManagement } from "./clock.js";
 import { clockReview } from "./clock-review.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
@@ -78,12 +79,28 @@ export function createService({ db, createEngine, exclusively, onChange, network
       },
       importPgn: (profile, player, file) => {
         const name = checkUsername(player);
+        checkFile(file, "PGN");
         return imports.start(profile, "PGN file",
           async (log) => importPgn(archive, profile, name, await file.text(), { log }));
       },
       syncStatus: (profile) => imports.status(profile),
 
       exportUserData: (profile) => exportUserData(archive, profile),
+      backupFile: async (profile, full) => backupDownload(await exportUserData(archive, profile, full)),
+      restoreFile: async (profile, file, approvedName) => {
+        const data = await readBackupFile(file);
+        if (data.username && data.username.toLowerCase() !== profile && approvedName !== data.username) {
+          return { confirmProfile: data.username };
+        }
+        if (imports.active) throw new Error("Wait for the current game import to finish before restoring.");
+        let result;
+        const ran = await exclusively(async () => {
+          archive.forget(profile);
+          result = await importUserData(archive, profile, data);
+        });
+        if (ran === false) throw new Error("Another tab is importing games. Wait until it finishes.");
+        return result;
+      },
       profileSummary: (profile) => profileSummary(archive, profile),
       openingBook: async (fen, query) => (await import("./book.js")).openingBook(fen, query),
       openingDecision: async (...args) => (await import("./advisor.js")).openingDecision(archive, ...args),

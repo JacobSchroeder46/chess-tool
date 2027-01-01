@@ -1215,15 +1215,20 @@ for (const [name, panel] of [["import", "import-panel"], ["backup", "backup-form
 let snapshotRequest = 0;
 async function refreshSummary() {
   const key = profile, mine = ++snapshotRequest;
-  $("saved-profile").textContent = profileName() + " · Saved in this browser";
+  $("saved-profile").textContent = profileName() + " · This browser";
   $("profile-counts").replaceChildren("Checking saved records…");
   const last = localStorage.getItem("last-export-" + key);
-  $("last-export").textContent = last ? "Last export requested here on " + new Date(last).toLocaleString() + ". Check your downloads for the file."
-    : "No backup export recorded here yet.";
-  $("storage-state").textContent = "";
+  const full = localStorage.getItem("last-full-" + key);
+  const stale = full && Date.now() - Date.parse(full) >= 30 * 86400000;
+  $("last-export").classList.toggle("stale", Boolean(stale));
+  $("last-export").textContent = (last && last !== full ? "Last export requested " + new Date(last).toLocaleString() + ". " : "")
+    + (full ? "Full backup requested " + new Date(full).toLocaleDateString() + "." : "No full backup requested on this device yet.")
+    + (stale ? " It’s been at least 30 days. Save a fresh copy." : "");
+  $("storage-usage").textContent = $("storage-state").textContent = "";
+  $("persist-storage").hidden = true;
   await study.flush();
-  const [counts, persistent] = await Promise.all([core("profileSummary", key),
-    navigator.storage?.persisted?.().catch(() => undefined)]);
+  const [counts, persistent, space] = await Promise.all([core("profileSummary", key),
+    navigator.storage?.persisted?.().catch(() => undefined), navigator.storage?.estimate?.().catch(() => null)]);
   if (mine !== snapshotRequest || profile !== key) return;
   const labels = { games: "Games", analyzed: "Games analyzed", puzzles: "Puzzle attempts",
     positions: "Saved positions", drills: "Rated drills", practice: "Practice attempts", repertoire: "Repertoire positions", sets: "Puzzle sets" };
@@ -1231,8 +1236,18 @@ async function refreshSummary() {
     el("div", {}, el("dt", { textContent: name }), el("dd", { textContent: counts[id].toLocaleString() }))));
   $("storage-state").textContent = persistent ? "Persistent storage is enabled. Clearing site data still removes this profile."
     : "Your browser may remove site data if storage runs low. Keep a backup.";
+  $("persist-storage").hidden = Boolean(persistent) || !navigator.storage?.persist;
+  if (space?.quota && Number.isFinite(space.usage)) {
+    const size = (bytes) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + " GiB" : (bytes / 1024 ** 2).toFixed(1) + " MiB";
+    $("storage-usage").textContent = `Site storage · About ${size(space.usage)} of ${size(space.quota)} used across all profiles.`;
+  }
 }
 $("refresh-profile").addEventListener("click", guard(refreshSummary));
+$("persist-storage").addEventListener("click", guard(async () => {
+  const allowed = await navigator.storage.persist().catch(() => false);
+  await refreshSummary();
+  if (!allowed) $("storage-state").textContent = "This browser didn’t grant persistent storage. Keep a full backup.";
+}));
 
 // Games of a second player would mix into every statistic, so ask first.
 function confirmPlayer(player) {
@@ -1258,29 +1273,65 @@ $("pgn-form").addEventListener("submit", guard(() => {
   return importGames("importPgn", username.value.trim(), file.files[0]);
 }));
 
-$("export-data").addEventListener("click", guard(async () => {
-  const key = profile;
-  await study.flush();
-  const data = await core("exportUserData", key);
-  if (key !== profile) return;
-  saveFile(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), `${data.username}_user_data_${today()}.json`);
-  localStorage.setItem("last-export-" + key, data.exported_at);
-  await refreshSummary();
-}));
-$("backup-form").addEventListener("submit", guard(async () => {
-  const key = profile;
-  $("backup-result").textContent = "";
+function backupTask(status, work) {
+  return guard(async () => {
+    const key = profile, output = $("backup-result");
+    const buttons = [$("export-data"), $("export-archive"), $("restore-backup")];
+    if (buttons.some((b) => b.disabled)) return;
+    for (const b of buttons) b.disabled = true;
+    output.removeAttribute("data-error");
+    output.textContent = status;
+    try {
+      if (annotationsDirty) throw new Error("Save the current game notes before using Backup.");
+      await study.flush();
+      if (profile === key) await work(key);
+    } catch (error) {
+      if (profile === key) {
+        output.setAttribute("data-error", "");
+        output.textContent = error.message;
+      }
+    } finally {
+      for (const b of buttons) b.disabled = false;
+    }
+  });
+}
+
+function downloadBackup(full) {
+  return backupTask("Preparing your backup…", async (key) => {
+    const data = await core("backupFile", key, full);
+    if (key !== profile) return;
+    const kind = full ? "full_backup" : "user_data";
+    saveFile(data.blob, `${data.username}_${kind}_${today()}.json`);
+    localStorage.setItem("last-export-" + key, data.exported_at);
+    if (full) localStorage.setItem("last-full-" + key, data.exported_at);
+    $("backup-result").textContent = (full ? "Full backup" : "Progress export") + " requested. Check your downloads before clearing any data.";
+    await refreshSummary();
+  });
+}
+$("export-archive").onclick = downloadBackup(true);
+$("export-data").onclick = downloadBackup(false);
+$("backup-form").addEventListener("submit", backupTask("Checking and restoring your backup…", async (key) => {
   const file = $("backup-form").elements.file.files[0];
-  const data = await file.text().then(JSON.parse).catch(() => null);
+  let n = await core("restoreFile", key, file);
   if (profile !== key) return;
-  if (!data || typeof data !== "object") throw new Error("That file isn't a user data backup.");
-  if (data.username && String(data.username).toLowerCase() !== profile
-    && !confirm(`This backup is from the profile ${data.username}. Import it into ${profileName()}?`)) return;
-  await study.flush();
-  if (profile !== key) return;
-  const n = await core("importUserData", key, data);
-  if (profile !== key) return;
-  let text = `Added ${n.notes} notes, ${n.tags} tags, ${n.saved_filters} saved filters, ${n.puzzle_attempts} puzzle attempts `
+  if (n.confirmProfile) {
+    if (!confirm(`This backup is from ${n.confirmProfile}. Merge it into ${profileName()}?`)) {
+      $("backup-result").textContent = "Restore canceled.";
+      return;
+    }
+    n = await core("restoreFile", key, file, n.confirmProfile);
+    if (profile !== key) return;
+  }
+  let text = "";
+  if (n.games !== undefined) {
+    profiles = await core("profiles");
+    if (profile !== key) return;
+    $("lichess-form").elements.username.value = profiles.find((p) => p.key === key).lichess_username;
+    text = `Full backup restored. ${n.games} new ${n.games === 1 ? "game" : "games"}, ${n.existing} already here. `;
+    if (n.different) text += `Kept ${n.different} local game versions and skipped analyses of different moves. `;
+    if (n.indexPending) text += "Records saved. Position indexing is incomplete. Check available storage and import this file again. ";
+  }
+  text += `Added ${n.notes} notes, ${n.tags} tags, ${n.saved_filters} saved filters, ${n.puzzle_attempts} puzzle attempts `
     + `and ${n.analyses} analyses.`;
   if (n.kept_newer) text += ` Kept ${n.kept_newer} that you had edited more recently.`;
   if (n.repertoire) text += ` Restored ${n.repertoire} repertoire ${n.repertoire === 1 ? "position" : "positions"}.`;

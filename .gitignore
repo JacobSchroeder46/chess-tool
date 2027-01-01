@@ -10,6 +10,7 @@ chesscom_export/
 sync_state.json
 pgn_issues.log
 *_user_data*.json
+*_full_backup*.json
 
 # Dependencies and build output
 node_modules/
