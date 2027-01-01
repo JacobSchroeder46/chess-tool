@@ -4,6 +4,7 @@
 import { summarizeGameClocks } from "./clock.js";
 import { summarizeGame } from "./coaching.js";
 import { summarizeGameEndgames } from "./endgames.js";
+import { summarizeGameStructures } from "./structures.js";
 import { done, startingWith, transact } from "./db.js";
 import { SCRAMBLE_WINS, cleanFilters, selectGames } from "./filters.js";
 import { moveDurations, readPositions, replay } from "./pgn.js";
@@ -57,7 +58,7 @@ export class Archive {
     this.db = db;
     this.onChange = onChange;
     this.lists = new Map(); // profile -> promise of its games, to filter without reading them again
-    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map(), clocks: new Map(), endgames: new Map() }; // profile -> what compute() found last time
+    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map(), clocks: new Map(), endgames: new Map(), structures: new Map() }; // profile -> what compute() found last time
   }
 
   /** Forget the games in memory, because the database has changed. */
@@ -404,6 +405,14 @@ export class Archive {
       evals: run?.rows.map((row) => capped({ cp: row.eval_cp, mate: row.mate_in })) ?? null,
       cpl: run?.rows.map((row) => row.cpl) ?? null, win_drop: run?.rows.map((row) => row.win_drop) ?? null,
     }));
+  }
+
+  /**
+   * game id -> first middlegame appearance and role per named pawn structure.
+   */
+  structures(profile) {
+    return this.compute("structures", profile, (game) => Boolean(game.color && game.index_version && !game.skipped),
+      (game, run, positions) => summarizeGameStructures(game, run, positions));
   }
 
   /**

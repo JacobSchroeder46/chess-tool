@@ -400,6 +400,17 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .endgame-game-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; }
 .endgame-game-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; max-width: 100%; }
 .endgame-game-actions button { padding: 4px 9px; font-size: 13px; }
+#pawn-structures { margin-top: 8px; min-width: 0; }
+.structure-card { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; min-width: 0; }
+.structure-card > summary { font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.structure-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; min-width: 0; }
+.structure-examples { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.structure-example { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.structure-example-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; }
+.structure-example-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; max-width: 100%; }
+.structure-example-actions button { padding: 4px 9px; font-size: 13px; }
+.structure-method { margin-top: 10px; font-size: 13px; }
+.structure-method p { margin-top: 6px; }
 #endgame-drill { width: min(560px, 98vw); max-width: 98vw; }
 #endgame-drill::backdrop { background: var(--bg); }
 #endgame-drill .bar { gap: 6px; }

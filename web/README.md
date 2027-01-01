@@ -215,6 +215,22 @@ classification uses piece count only and does not prove an exact tablebase
 result. Endgame practice stays separate from first-try puzzle and opening
 recall scores, while recording exposure consistently with other drills.
 
+## Pawn structures
+
+In **Insights**, scroll to **Pawn structures** to see your results grouped
+across eight named middlegame structures (Isolated Queen’s Pawn, Hanging
+Pawns, Carlsbad Structure, French Pawn Chain, King’s Indian Chain, Maróczy
+Bind, Open Sicilian and Caro-Kann / Slav Shell), including color-reversed
+orientations. Structures are detected from indexed FEN pawn placement through
+move 20 while both sides still have at least two non-pawn pieces, grouping
+different openings that transpose into the same pawn skeleton.
+
+Expand any structure to view the matching pattern criteria, which openings led
+into it, role-by-role results with typical strategic plans, post-entry CPL on
+analyzed games, and source games. Choose **Open** to jump to the exact move
+where the structure formed, or **Practice** to open that board with **Play
+From Here** ready against Stockfish.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
@@ -251,6 +267,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-repertoire.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
+    node scripts/check-structures.mjs
 
 ## Publishing
 
@@ -284,6 +301,7 @@ export a backup before and import it after.
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
 | `src/core/clock.js` | Time-management analysis and clock-pressure drills. |
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
+| `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |

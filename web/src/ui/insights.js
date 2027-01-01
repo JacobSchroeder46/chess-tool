@@ -3,6 +3,7 @@
 import { $, capital, cells, el, focus, heading, hint, percent, rateBar, resultBar, resultLegend, table, tiles } from "./dom.js";
 import { renderTimeManagement } from "./clock.js";
 import { renderEndgamePacks } from "./endgames.js";
+import { renderStructures } from "./structures.js";
 
 const ENDGAME_NAMES = {
   "K+P": "Pawn endgames", "R+P": "Rook endgames", opposite_colored_bishops: "Opposite-colored bishops",
@@ -12,7 +13,7 @@ const LISTED = 8; // openings to play and to avoid
 const number = (value) => (value === null ? "–" : String(Math.round(value)));
 
 /** showOpening({opening, color}) lists the games of an opening. */
-export function renderInsights(data, showOpening, recommend, clock = null, endgame = null) {
+export function renderInsights(data, showOpening, recommend, clock = null, endgame = null, structure = null) {
   const { summary: s, openings, phases, endgames } = data;
   if (!s.games) return $("insights").replaceChildren(hint("No finished games match these filters."));
   const parts = [
@@ -59,6 +60,7 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
   } else {
     parts.push(hint("No indexed game that matches reached one of these endgames."));
   }
+  if (structure) parts.push(renderStructures(structure.data, structure));
   if (clock) parts.push(renderTimeManagement(clock.data, clock));
   $("insights").replaceChildren(...parts);
 }

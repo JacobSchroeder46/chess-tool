@@ -890,10 +890,11 @@ async function loadInsights() {
   const mine = ++insightsRequest;
   const key = profile;
   const params = filterParams();
-  const [data, clockData, endgameData] = await Promise.all([
+  const [data, clockData, endgameData, structureData] = await Promise.all([
     core("insights", key, params),
     core("timeManagement", key, params),
     core("endgameReport", key, params),
+    core("structureReport", key, params),
   ]);
   if (mine !== insightsRequest || key !== profile) return;
   const recommend = guard(async ({ eco, color }) => {
@@ -932,6 +933,20 @@ async function loadInsights() {
       const { value, defaultValue } = $("batch-form").elements.depth;
       renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, true));
       pollBatch(key).catch(showError);
+    },
+  }, {
+    data: structureData,
+    openPosition: async (item) => {
+      if (key !== profile) return;
+      showView("games");
+      await openGame(item.gameId, item.ply);
+      $("board").scrollIntoView({ block: "start" });
+    },
+    practicePosition: async (item) => {
+      if (key !== profile) return;
+      showView("games");
+      await openGame(item.gameId, item.ply);
+      if (game?.id === item.gameId && !$("practice-show").disabled) showSetup(true);
     },
   });
   render();
