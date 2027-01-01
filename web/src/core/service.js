@@ -3,6 +3,7 @@
 import { Archive } from "./archive.js";
 import { exportUserData, importUserData, profileSummary } from "./backup.js";
 import { answerClockDrill, beginClockDrill, timeManagement } from "./clock.js";
+import { clockReview } from "./clock-review.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
 import { beginEndgameDrill, endgameReport, reviewEndgameDrill } from "./endgames.js";
 import { habitsReport } from "./habits.js";
@@ -127,6 +128,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       },
       cancelEndgameReview: () => { endgameReviewRequest++; coach.stop(); },
       timeManagement: (profile, params) => timeManagement(archive, profile, params),
+      clockReview: (profile, params, control, report, through) => clockReview(archive, profile, params, control, report, through),
       beginClockDrill: (profile, target) => beginClockDrill(archive, profile, target),
       answerClockDrill: (profile, answer) => answerClockDrill(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
       openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),

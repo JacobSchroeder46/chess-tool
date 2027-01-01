@@ -184,6 +184,37 @@ alternative and continuation, and **Compare lines**. Timed practice is kept
 separate from first-try puzzle and opening recall scores, while recording
 exposure so the board is not later picked as an unseen delayed test.
 
+### Reviewing your clock history
+
+Three expandable reports use the same filters and selected time class. You can
+inspect your recorded times before running analysis. **Open** takes you to the
+board before a decision. **Retry** appears when a saved engine line is available.
+
+- **Where time trouble started** shows the first move that left you at or
+  below the low-clock threshold (15 seconds in Bullet, 30 in Blitz, 60 in
+  Rapid, 180 in Other live). Compare your three longest earlier thinks with
+  the crossing move and the first recorded major error made on low time
+  afterward. Total think time includes the increments you earned. Net cost
+  is the starting clock minus your remaining time. A long think can be justified.
+- **Your clock vs. your opponent’s** compares four situations before your
+  move. The opponent's last completed move supplies their reading, or the
+  starting clock if they have yet to move. Unusable clock pairs are excluded.
+  Each graded decision counts toward CPL and major error rates. Each finished
+  game counts once per situation for win rate and score (a draw earns half a
+  point). Games can appear in multiple situations. Filtering by result or
+  scramble hides those outcome columns. Select a situation to inspect examples.
+- **Opening clock costs** ranks openings by the average percentage of starting
+  time used, grouped by opening, color and exact time control. Choose your
+  last included move from 1 to 30 (default 10). The marker shows 30% and
+  the count shows how many games exceeded it. Negative costs mean your
+  increments outpaced your thinking time. Expand a row to revisit the
+  longest thinks in up to three games.
+
+Time-trouble traces and opening costs require a standard starting position
+and uninterrupted readings on your own moves through the point being
+measured. A gap later in the game does not invalidate an earlier measurement.
+The reports use cached game data and add no new profile or backup fields.
+
 ## Endgame conversion drills
 
 In **Insights**, expand any reached class below the **Endgames** table to
@@ -318,6 +349,7 @@ export a backup before and import it after.
 | `src/core/position.js`, `quality.js`, `filters.js` | X-FEN, Zobrist hashes, endgame classes, move grades, filters. |
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
 | `src/core/clock.js` | Time-management analysis and clock-pressure drills. |
+| `src/core/clock-review.js` | Time-trouble traces, two-clock comparisons and opening clock costs. |
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |

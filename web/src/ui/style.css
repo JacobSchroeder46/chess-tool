@@ -366,8 +366,18 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 #time-management { margin-top: 8px; }
 #time-management .clock-controls { margin: 10px 0 12px; }
 #time-management .clock-drill-bar { margin: 10px 0 14px; }
-.clock-pattern { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; }
-.clock-pattern > summary { font-weight: 600; color: var(--accent); }
+.clock-pattern, .clock-report { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; }
+.clock-pattern > summary, .clock-report > summary { font-weight: 600; color: var(--accent); }
+.clock-report .bar, .clock-report p, .clock-list > button { margin-top: 8px; }
+.clock-report button, .clock-report select { padding: 4px 9px; font-size: 13px; }
+.clock-report td { white-space: nowrap; vertical-align: middle; }
+.clock-card { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 8px 10px; }
+.clock-card > summary { margin: 0; }
+.clock-card > summary .hint { margin: 2px 0 0 16px; font-variant-numeric: tabular-nums; }
+.clock-card .clock-example { background: var(--bg); }
+.clock-share { position: relative; display: inline-block; width: 90px; height: 7px; margin-right: 8px; border-radius: 4px; background: var(--line); }
+.clock-share span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.clock-share::after { content: ""; position: absolute; left: 30%; top: -2px; bottom: -2px; border-left: 2px solid var(--warn); }
 .clock-examples { display: grid; gap: 6px; margin-top: 8px; }
 .clock-example { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .clock-example-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }

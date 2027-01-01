@@ -5,6 +5,7 @@
 // Daily games are excluded from live time-pressure metrics because their clock
 // tags record time spent on a move rather than remaining clock.
 
+import { INITIAL_FEN } from "chessops/fen";
 import { checkGuess, orderBy } from "./coaching.js";
 import { opponentOf } from "./filters.js";
 import { moveDurations, parseTimeControl, replay } from "./pgn.js";
@@ -108,8 +109,8 @@ export function summarizeGameClocks(game, run, pgn) {
       rowBefore && rowAfter
       && rowAfter.mover === game.color
       && rowAfter.move_uci === move.uci
-      && rowAfter.cpl !== null
-      && rowAfter.win_drop !== null,
+      && Number.isFinite(rowAfter.cpl)
+      && Number.isFinite(rowAfter.win_drop),
     );
     const position = shown.fens[i] ? positionKey(shown.fens[i]) : null;
     const playable = Boolean(
@@ -122,6 +123,9 @@ export function summarizeGameClocks(game, run, pgn) {
       before,
       after,
       spent,
+      // The opponent's clock is already stopped. Never look ahead to their
+      // next move or carry an older reading across a missing tag or jump.
+      opponentClock: i === 0 ? parsed.base : pairs[i - 1].spent === null ? null : pairs[i - 1].after,
       graded,
       playable,
       position,
@@ -132,7 +136,8 @@ export function summarizeGameClocks(game, run, pgn) {
       missed: graded ? rowAfter.missed : null,
     });
   }
-  return { usable: decisions.length > 0, parsed: true, decisions, skippedMoves };
+  const standardStart = shown.variant === "chess" && !shown.chess960 && shown.fens[0] === INITIAL_FEN;
+  return { usable: decisions.length > 0, parsed: true, decisions, skippedMoves, standardStart, ...parsed };
 }
 
 function summarizeBucket(id, label, criteria, items) {

@@ -906,6 +906,7 @@ async function loadInsights() {
   const render = () => renderInsights(data, showGames, recommend, {
     data: clockData,
     selectedControl: selectedClockControl,
+    loadReview: (control, report, through) => core("clockReview", key, params, control, report, through),
     onSelectControl: (control) => { selectedClockControl = control; render(); },
     openPosition: async (item) => {
       if (key !== profile) return;

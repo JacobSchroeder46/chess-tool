@@ -103,6 +103,84 @@ describe("clock parsing and alignment", () => {
   });
 });
 
+describe("clock history", () => {
+  async function archiveOf(...pgns) {
+    const { core, imported } = await setUp();
+    await imported("importPgn", "Tester", { text: async () => pgns.join("\n\n") });
+    await core("createProfile", "Other");
+    return (report, through, filters = {}, profile = "tester") =>
+      core("clockReview", profile, filters, "blitz", report, through);
+  }
+
+  test("uses the last opponent reading, counts repeated states once per game and respects filters", async () => {
+    const moves = "1. e4 {[%clk 0:02:50]} e5 {[%clk 0:00:30]} 2. Nf3 {[%clk 0:02:40]} Nc6 {[%clk 0:00:25]} "
+      + "3. Bb5 {[%clk 0:00:30]} a6 {[%clk 0:00:10]} 4. Ba4 {[%clk 0:00:28]}";
+    const review = await archiveOf(makePgn({ moves }), makePgn({ moves, linkId: "2", result: "1/2-1/2", black: "Second" }));
+    const { rows } = await review("both");
+    expect(rows.map((r) => r.moves)).toEqual([2, 4, 0, 2]);
+    expect(rows[0].examples[0]).toMatchObject({ ply: 0, opponentClock: 180 });
+    expect(rows[1]).toMatchObject({ games: 2, graded: 0, avgCpl: null, outcomes: { win: 50, score: 75 } });
+    expect(rows[3].examples[0]).toMatchObject({ before: 30, opponentClock: 10 });
+    expect((await review("both", null, { result: "win" })).rows[1]).toMatchObject({ games: 1, outcomes: null });
+    expect((await review("trouble", null, { opponent: "Second" })).traces).toHaveLength(1);
+    expect((await review("trouble", null, {}, "other")).traces).toHaveLength(0);
+    expect((await review("opening", 2, { last_games: 1 })).eligible).toBe(1);
+  });
+
+  test("does not borrow stale opponent clocks across missing readings or added time", async () => {
+    const review = await archiveOf(makePgn({
+      moves: "1. e4 {[%clk 0:02:50]} e5 2. Nf3 {[%clk 0:02:40]} Nc6 {[%clk 0:00:25]} "
+        + "3. Bb5 {[%clk 0:02:30]} a6 {[%clk 0:01:00]} 4. Ba4 {[%clk 0:02:10]} Nf6 {[%clk 0:00:20]} 5. O-O {[%clk 0:02:00]}",
+    }));
+    const { rows, skipped } = await review("both");
+    expect(skipped).toBe(3);
+    expect(rows[1].examples[0]).toMatchObject({ number: 5, opponentClock: 20 });
+    expect((await review("opening", 5)).eligible).toBe(1);
+  });
+
+  test("drops incomplete own prefixes but keeps earlier intact cutoffs and crossings", async () => {
+    const review = await archiveOf(
+      makePgn({ moves: "1. e4 {[%clk 0:02:50]} e5 2. Nf3 Nc6 3. Bb5 {[%clk 0:01:00]} a6 4. Ba4 {[%clk 0:00:12]}" }),
+      makePgn({ linkId: "2", moves: "1. e4 {[%clk 0:02:50]} e5 2. Nf3 {[%clk 0:03:30]} Nc6 3. Bb5 {[%clk 0:00:30]}" }),
+      makePgn({ linkId: "3", moves: "1. e4 {[%clk 0:00:30]} e5 2. Nf3 Nc6" }),
+    );
+    expect(await review("opening", 1)).toMatchObject({ eligible: 3, flagged: 1, gaps: 0 });
+    expect(await review("opening", 3)).toMatchObject({ eligible: 0, short: 1, gaps: 2 });
+    expect(await review("trouble")).toMatchObject({ gaps: 2, traces: [{ crossing: { ply: 0 }, earlier: [] }] });
+    await expect(review("opening", 0)).rejects.toThrow(/1 to 30/);
+  });
+
+  test("ranks net shares by side and exact control, retains time gains and flags strictly above 30%", async () => {
+    const review = await archiveOf(
+      makePgn({ tc: "180+2", moves: "1. e4 {[%clk 0:03:01]} e5 2. Nf3 {[%clk 0:03:02]}" }),
+      makePgn({ linkId: "2", moves: "1. e4 {[%clk 0:02:59]} e5 2. Nf3 {[%clk 0:02:06]}" }),
+      makePgn({ linkId: "3", white: "Rival", black: "Tester", moves: "1. e4 e5 {[%clk 0:01:20]} 2. Nf3 Nc6 {[%clk 0:01:00]}" }),
+    );
+    expect(await review("opening", 2)).toMatchObject({
+      eligible: 3, flagged: 1, rows: [
+        { color: "black", share: 66.7, examples: [{ ply: 1, spent: 100 }] },
+        { color: "white", share: 30, flagged: 0, examples: [{ ply: 2, spent: 53 }] },
+        { color: "white", share: -1.1, avgNet: -2, examples: [{ ply: 0, spent: 1 }] },
+      ],
+    });
+  });
+
+  test("takes only the first crossing even when increment restores the reserve", async () => {
+    const review = await archiveOf(makePgn({ tc: "180+2",
+      moves: "1. e4 {[%clk 0:00:30]} e5 2. Nf3 {[%clk 0:00:31]} Nc6 3. Bb5 {[%clk 0:00:27]}",
+    }));
+    expect(await review("trouble")).toMatchObject({ traces: [{ crossing: { number: 1 }, elapsed: 152, net: 150 }] });
+  });
+
+  test("does not invent an opening from a custom start or a crossing from a low starting clock", async () => {
+    const setup = makePgn({ moves: "1. e4 {[%clk 0:00:20]}" })
+      .replace('[ECO "C44"]', '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]');
+    const review = await archiveOf(setup, makePgn({ linkId: "2", tc: "30+5", moves: "1. e4 {[%clk 0:00:20]}" }));
+    expect(await review("trouble")).toMatchObject({ traces: [], startedLow: 1, custom: 1 });
+    expect(await review("opening", 1)).toMatchObject({ custom: 1, eligible: 1 });
+  });
+});
+
 describe("timeManagement report and filters", () => {
   test("separates controls, excludes daily games, handles unanalyzed games and identifies quick/long/low-clock errors", async () => {
     let engineReply = [0, null];
@@ -214,6 +292,21 @@ describe("timeManagement report and filters", () => {
     expect(blitz.patterns.lowClockErrors.count).toBe(1); // move 4 with 25s left
     expect(blitz.patterns.lowClockErrors.total).toBe(1);
     expect(blitz.drillPool.length).toBe(3);
+
+    const trouble = await core("clockReview", "tester", {}, "blitz", "trouble");
+    expect(trouble.traces).toHaveLength(1);
+    expect(trouble.traces[0]).toMatchObject({
+      net: 155, credit: 6, elapsed: 161, longThinks: 1,
+      crossing: { ply: 4, after: 25, opponentClock: 175 },
+      earlier: [{ ply: 2, spent: 20 }, { ply: 0, spent: 2.5 }],
+      error: { ply: 6, before: 25, playable: true },
+    });
+    const race = await core("clockReview", "tester", {}, "blitz", "both");
+    expect(race.rows[0]).toMatchObject({ games: 1, moves: 3, graded: 3, errors: 2, outcomes: { games: 1, score: 100 } });
+    expect(race.rows[2]).toMatchObject({ games: 1, moves: 1, graded: 1, errors: 1, outcomes: { score: 100 } });
+    const blackRace = await core("clockReview", "tester", {}, "bullet", "both");
+    expect(blackRace.rows[2].examples[0]).toMatchObject({ ply: 3, before: 12, opponentClock: 58, budget: 10 });
+    expect(blackRace.rows[2].examples[0]).not.toHaveProperty("san");
 
     // Ensure no example leaks played move SAN or engine best move
     for (const ex of blitz.drillPool) {

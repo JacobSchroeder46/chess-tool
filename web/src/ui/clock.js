@@ -2,6 +2,7 @@
 
 import { legalMoves, typedMove } from "../core/legal.js";
 import { drawBoard, enableDragging } from "./board.js";
+import { clockReports } from "./clock-review.js";
 import { core } from "./core.js";
 import { $, capital, cells, el, focus, formatClock, formatDate, guard, heading, hint, percent, rateBar, showError, table, tiles } from "./dom.js";
 import { openLesson } from "./lesson.js";
@@ -18,32 +19,36 @@ function gradeLabel(item) {
   return parts.join(" · ");
 }
 
+function clockExample(item, openPosition, startDrill, label) {
+  const meta = label ?? `${formatDate(item.date)} vs ${item.opponent} · Move ${item.number} (${capital(item.color)})`;
+  const timing = [
+    item.opponentClock != null ? `You ${formatClock(item.before)} · Opponent ${formatClock(item.opponentClock)}` : `${formatClock(item.before)} left`,
+    `took ${secondsText(item.spent)}`, gradeLabel(item),
+  ].filter(Boolean).join(" · ");
+  const actions = el("div", { className: "clock-example-actions" },
+    el("button", { type: "button", textContent: "Open", title: "Open the exact pre-move position",
+      onclick: guard(() => openPosition(item)) }),
+  );
+  if (item.playable) {
+    actions.append(el("button", {
+      type: "button", className: "primary", textContent: `Retry (${item.budget}s)`,
+      title: "Retry this pre-move position against a countdown",
+      onclick: guard(() => startDrill([item])),
+    }));
+  }
+  return el("div", { className: "clock-example" },
+    el("div", { className: "clock-example-info" }, el("strong", { textContent: meta }), el("span", { className: "hint", textContent: timing })),
+    actions);
+}
+
 function exampleList(pattern, openPosition, startDrill) {
   const body = el("div", { className: "clock-examples" },
     hint(`Criteria: ${pattern.criteria}. Major mistake means a Stockfish mistake, blunder, missed win or missed mate.`));
   if (!pattern.examples.length) {
     body.append(hint(pattern.total ? "No major mistakes matched these criteria in the filtered games."
       : "No graded moves matched these timing criteria."));
-    return body;
   }
-  for (const item of pattern.examples) {
-    const meta = `${formatDate(item.date)} vs ${item.opponent} · Move ${item.number} (${capital(item.color)})`;
-    const timing = `${formatClock(item.before)} left · took ${secondsText(item.spent)} · ${gradeLabel(item)}`;
-    const actions = el("div", { className: "clock-example-actions" },
-      el("button", { type: "button", textContent: "Open", title: "Open the exact pre-move position",
-        onclick: guard(() => openPosition(item)) }),
-    );
-    if (item.playable) {
-      actions.append(el("button", {
-        type: "button", className: "primary", textContent: `Retry (${item.budget}s)`,
-        title: "Retry this pre-move position against a countdown",
-        onclick: guard(() => startDrill([item])),
-      }));
-    }
-    body.append(el("div", { className: "clock-example" },
-      el("div", { className: "clock-example-info" }, el("strong", { textContent: meta }), el("span", { className: "hint", textContent: timing })),
-      actions));
-  }
+  for (const item of pattern.examples) body.append(clockExample(item, openPosition, startDrill));
   return body;
 }
 
@@ -71,7 +76,7 @@ function bucketTable(firstHeader, thirdHeader, buckets, thirdValue) {
 /**
  * Render the compact Time management section inside #insights.
  */
-export function renderTimeManagement(data, { openPosition, startDrill, selectedControl, onSelectControl }) {
+export function renderTimeManagement(data, { openPosition, startDrill, selectedControl, onSelectControl, loadReview }) {
   const section = el("section", { id: "time-management", "aria-labelledby": "time-management-title" });
   const title = heading("Time management");
   title.id = "time-management-title";
@@ -155,6 +160,7 @@ export function renderTimeManagement(data, { openPosition, startDrill, selectedC
     );
   }
 
+  section.append(...clockReports(chosen, loadReview, (item, label) => clockExample(item, openPosition, startDrill, label)));
   section.append(el("details", { className: "clock-method" },
     el("summary", { textContent: "How time management is measured" }),
     hint("Think time uses before − after + increment from each live game's time control and clock tags. Missing clock tags exclude that move and the next move by the same side. Clock jumps (added time) are excluded."),

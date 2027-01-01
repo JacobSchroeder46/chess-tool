@@ -49,7 +49,8 @@ const pgns = [
   ].join("\n"),
 ].join("\n\n");
 
-const server = await preview({ preview: { host: "127.0.0.1", port: 45181 } });
+const live = process.argv.includes("--live");
+const server = live ? null : await preview({ preview: { host: "127.0.0.1", port: 45181 } });
 let browser, page;
 const errors = [];
 const get = (id) => page.locator(id);
@@ -63,7 +64,8 @@ try {
   page.on("pageerror", (e) => { errors.push(e.message); console.error(e); });
   page.on("console", (m) => { if (m.type() === "error") { errors.push(m.text()); console.error(m.text()); } });
 
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(live ? "https://chess-tool.jl04schroeder.workers.dev/" : server.resolvedUrls.local[0]);
+  console.log("Testing", page.url(), await get("script[type=module]").first().getAttribute("src"));
   await page.fill("#new-form input", "Tester");
   await click("#new-form button");
   await click("#show-import");
@@ -82,8 +84,16 @@ try {
   // Switch between Bullet, Blitz, Rapid controls
   await click('#time-management .clock-controls button[data-control="rapid"]');
   await wait("#time-management", "Analyze matching rapid games");
+  await click("#clock-opening > summary");
+  await get("#clock-opening select").selectOption("5");
+  await wait("#clock-opening", "1 with clock gaps");
+  assert.equal(await get("#clock-opening .clock-card").count(), 0);
   await click('#time-management .clock-controls button[data-control="bullet"]');
   await wait("#time-management", "Analyze matching bullet games");
+  await click("#clock-both > summary");
+  await get("#clock-both button").filter({ hasText: "Only you low" }).click();
+  await wait("#clock-both", "You 0:12.0 · Opponent 0:58");
+  assert.equal(await get("#clock-both .primary").count(), 0);
 
   // 2) Run real Stockfish analysis on all games (depth 8 for speed)
   await click("#show-batch");
@@ -94,6 +104,27 @@ try {
 
   // 3) Verify Time management updates automatically with graded moves and patterns
   await click('#time-management .clock-controls button[data-control="blitz"]');
+  await wait("#time-management", "Clock-pressure drill");
+  await click("#clock-trouble > summary");
+  await click("#clock-trouble .clock-card > summary");
+  await wait("#clock-trouble", "165.0s in total");
+  await wait("#clock-trouble", "Move 4 · Longest earlier think");
+  await wait("#clock-trouble", "Move 5 · Entered time trouble");
+  await get("#clock-trouble .clock-example").filter({ hasText: "Longest earlier think" }).locator(".primary").click();
+  await wait("#clock-drill-prompt", "Move 4 · White to move");
+  assert.equal(await get("#clock-drill-feedback").textContent(), "");
+  await click("#clock-drill-close");
+  await click("#clock-opening > summary");
+  await wait("#clock-opening", "1 that ended earlier");
+  await get("#clock-opening select").selectOption("5");
+  await wait("#clock-opening", "1 of 1 game used over 30%");
+  await click("#clock-opening .clock-card > summary");
+  await wait("#clock-opening", "Peak on move 5");
+  await wait("#clock-opening", "86.1% · 155.0s net");
+  await click("#clock-opening .clock-example-actions button:first-child");
+  await wait("#top-player", "BlitzOpp");
+  assert.equal(await get("#scrub").inputValue(), "8");
+  await click("#tab-insights");
   await wait("#time-management", "Clock-pressure drill");
   await get("#time-management .clock-pattern summary").first().click();
   await wait("#time-management", "BlitzOpp");
@@ -165,6 +196,14 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await click("#tab-insights");
   await wait("#time-management", "Time management");
+  await click("#clock-both > summary");
+  await wait("#clock-both", "BulletOpp");
+  await click("#clock-trouble > summary");
+  await click("#clock-trouble .clock-card > summary");
+  await click("#clock-opening > summary");
+  await get("#clock-opening select").selectOption("2");
+  await click("#clock-opening .clock-card > summary");
+  await wait("#clock-opening", "Peak on move 1");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No horizontal overflow in Insights dark mobile");
 
   await click("#clock-drill-start");
@@ -184,6 +223,7 @@ try {
   await wait("#count", "0 games");
   await click("#tab-insights");
   await wait("#insights", "No finished games match these filters.");
+  assert.equal(await get(".clock-report").count(), 0);
 
   assert.deepEqual(errors, []);
   console.log("Clock management and pressure drill browser checks passed.");
@@ -192,5 +232,5 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  await server.close();
+  await server?.close();
 }
