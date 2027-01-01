@@ -1,6 +1,7 @@
 // Everything the app stores and looks up. Follows chess_archive.py and
 // position_index.py, on IndexedDB instead of SQLite.
 
+import { summarizeGameClocks } from "./clock.js";
 import { summarizeGame } from "./coaching.js";
 import { done, startingWith, transact } from "./db.js";
 import { SCRAMBLE_WINS, cleanFilters, selectGames } from "./filters.js";
@@ -55,7 +56,7 @@ export class Archive {
     this.db = db;
     this.onChange = onChange;
     this.lists = new Map(); // profile -> promise of its games, to filter without reading them again
-    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map() }; // profile -> what compute() found last time
+    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map(), clocks: new Map() }; // profile -> what compute() found last time
   }
 
   /** Forget the games in memory, because the database has changed. */
@@ -405,10 +406,18 @@ export class Archive {
   }
 
   /**
-   * game id -> read(game, deepest analysis, positions) for the wanted games. Reading
+   * game id -> usable live clock decisions aligned with Stockfish grades.
+   */
+  clocks(profile) {
+    return this.compute("clocks", profile, (game) => Boolean(game.color && game.time_class !== "daily" && game.has_clk),
+      (game, run, _positions, pgn) => summarizeGameClocks(game, run, pgn), true);
+  }
+
+  /**
+   * game id -> read(game, deepest analysis, positions, pgn) for the wanted games. Reading
    * every analysis takes a while, so it is only done once for each.
    */
-  async compute(kind, profile, isWanted, read) {
+  async compute(kind, profile, isWanted, read, withPgn = false) {
     const [games, depths] = await Promise.all([this.games(profile), this.analyzedDepths(profile)]);
     const known = this.computed[kind].get(profile), result = new Map(), missing = [];
     for (const game of games) {
@@ -418,10 +427,15 @@ export class Archive {
       if (old?.version !== version) missing.push([game, version]);
       result.set(game.id, old); // keeps the place; replaced below if it is out of date
     }
+    const stores = withPgn ? ["analyses", "positions", "pgns"] : ["analyses", "positions"];
     for (let i = 0; i < missing.length; i += 100) {
-      await transact(this.db, ["analyses", "positions"], "readonly", (tx) => Promise.all(missing.slice(i, i + 100).map(async ([game, version]) => {
-        const [run, positions] = await Promise.all([deepest(tx, game.id), done(tx.objectStore("positions").get(game.id))]);
-        result.set(game.id, { version, ...read(game, run, positions) });
+      await transact(this.db, stores, "readonly", (tx) => Promise.all(missing.slice(i, i + 100).map(async ([game, version]) => {
+        const [run, positions, pgnRow] = await Promise.all([
+          deepest(tx, game.id),
+          done(tx.objectStore("positions").get(game.id)),
+          withPgn ? done(tx.objectStore("pgns").get(game.id)) : null,
+        ]);
+        result.set(game.id, { version, ...read(game, run, positions, pgnRow?.pgn ?? null) });
       })));
     }
     this.computed[kind].set(profile, result);

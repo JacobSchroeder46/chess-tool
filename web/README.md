@@ -157,6 +157,33 @@ the daily goal, first attempts and schedules unchanged. Opening a position
 in replay or following a game example records exposure so it cannot be
 selected later as an unseen delayed test.
 
+## Time management and clock-pressure drills
+
+In **Insights**, scroll to **Time management**. The report follows the active
+profile and game filters and separates Bullet, Blitz, Rapid and Other live
+controls. Daily games are excluded because their clock tags record time spent
+on a move rather than remaining clock. Coverage counts show how many live games
+and decisions have usable clocks and Stockfish grades, along with excluded
+daily games, missing tags and added-time jumps.
+
+Think time is calculated from `before − after + increment` using the game's
+time control. A missing clock tag excludes that move and the next move by the
+same side. Only moves with both usable clocks and Stockfish grades enter
+centipawn-loss and error-rate averages. Tables compare remaining clock before
+the move and think time against decision quality, and expandable lists surface
+quick mistakes made with plenty of time, costly long thinks and low-clock
+mistakes with explicit criteria and sample sizes. Observations do not claim
+that speed or clock pressure caused a mistake.
+
+Choose **Open** on any example to jump to the exact pre-move position, or
+choose **Retry** / **Clock-pressure drill** to answer against a countdown
+(defaulting to the time control or remaining clock, with an adjustable timer).
+The played move and engine suggestions stay hidden until you answer, reveal
+or run out of time. Afterward, the drill shows the played move, Stockfish's
+alternative and continuation, and **Compare lines**. Timed practice is kept
+separate from first-try puzzle and opening recall scores, while recording
+exposure so the board is not later picked as an unseen delayed test.
+
 ## Keeping a profile
 
 Open this site in the same browser profile on the same device to resume.
@@ -191,6 +218,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-puzzles.mjs
     node scripts/check-study.mjs
     node scripts/check-repertoire.mjs
+    node scripts/check-clock.mjs
 
 ## Publishing
 
@@ -222,6 +250,7 @@ export a backup before and import it after.
 | `src/core/imports.js`, `records.js`, `pgn.js` | Chess.com, Lichess and PGN files. |
 | `src/core/position.js`, `quality.js`, `filters.js` | X-FEN, Zobrist hashes, endgame classes, move grades, filters. |
 | `src/core/coaching.js` | Insights, and which positions are puzzles. |
+| `src/core/clock.js` | Time-management analysis and clock-pressure drills. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and repertoire gaps, by Zobrist hash. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |

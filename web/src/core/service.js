@@ -2,6 +2,7 @@
 
 import { Archive } from "./archive.js";
 import { exportUserData, importUserData, profileSummary } from "./backup.js";
+import { answerClockDrill, beginClockDrill, timeManagement } from "./clock.js";
 import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./coaching.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
@@ -110,6 +111,9 @@ export function createService({ db, createEngine, exclusively, onChange, network
       deleteFilter: (profile, name) => archive.deleteFilter(profile, name),
 
       insights: (profile, params) => insights(archive, profile, params),
+      timeManagement: (profile, params) => timeManagement(archive, profile, params),
+      beginClockDrill: (profile, target) => beginClockDrill(archive, profile, target),
+      answerClockDrill: (profile, answer) => answerClockDrill(archive, profile, answer, createEngine, SECONDS_PER_POSITION),
       openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),
       repertoire: (profile, color) => repertoireList(archive, profile, color),
       repertoireReport: (profile, color, params) => repertoireReport(archive, profile, color, params),

@@ -6,6 +6,7 @@ import { drawBoard, enableDragging } from "./board.js";
 import { core, started } from "./core.js";
 import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from "./dom.js";
 import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
+import { setupClockDrill } from "./clock.js";
 import { renderInsights } from "./insights.js";
 import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
@@ -91,6 +92,8 @@ async function openProfile(key) {
   $("backup-result").textContent = "";
   if (!$("backup-form").hidden) refreshSummary().catch(showError);
   closeGame();
+  clockDrill.close();
+  selectedClockControl = null;
   setFilters({});
   showSaved([]);
   resetOpenings();
@@ -836,16 +839,49 @@ const showGames = guard(async (more) => {
   await loadView();
 });
 
+const clockDrill = setupClockDrill({
+  profile: () => profile,
+  stopPlaying,
+  stopLive,
+  openGame: async (id, startPly) => {
+    showView("games");
+    await openGame(id, startPly);
+    $("board").scrollIntoView({ block: "start" });
+  },
+});
+
 let insightsRequest = 0;
+let selectedClockControl = null;
 async function loadInsights() {
   const mine = ++insightsRequest;
-  const data = await core("insights", profile, filterParams());
-  if (mine === insightsRequest) renderInsights(data, showGames, guard(async ({ eco, color }) => {
-    const decision = await core("openingDecision", profile, filterParams(), eco, color);
-    if (mine !== insightsRequest || view !== "insights") return;
+  const key = profile;
+  const params = filterParams();
+  const [data, clockData] = await Promise.all([
+    core("insights", key, params),
+    core("timeManagement", key, params),
+  ]);
+  if (mine !== insightsRequest || key !== profile) return;
+  const recommend = guard(async ({ eco, color }) => {
+    const decision = await core("openingDecision", key, params, eco, color);
+    if (mine !== insightsRequest || view !== "insights" || key !== profile) return;
     exploreFrom(decision.path, undefined, color, decision.context);
     goExplorer();
-  }));
+  });
+  const render = () => renderInsights(data, showGames, recommend, {
+    data: clockData,
+    selectedControl: selectedClockControl,
+    onSelectControl: (control) => { selectedClockControl = control; render(); },
+    openPosition: async (item) => {
+      if (key !== profile) return;
+      if (item.position) await core("markSeen", key, item.position);
+      if (key !== profile) return;
+      showView("games");
+      await openGame(item.gameId, item.ply);
+      $("board").scrollIntoView({ block: "start" });
+    },
+    startDrill: (items) => clockDrill.open(items),
+  });
+  render();
 }
 
 const goExplorer = guard(async () => {

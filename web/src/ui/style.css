@@ -363,9 +363,36 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 #daily-dialog .bar { gap: 6px; }
 #daily-feedback { white-space: pre-line; }
 #daily-feedback[data-correct=true] { color: var(--accent); }
+#time-management { margin-top: 8px; }
+#time-management .clock-controls { margin: 10px 0 12px; }
+#time-management .clock-drill-bar { margin: 10px 0 14px; }
+.clock-pattern { margin-top: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; font-size: 14px; }
+.clock-pattern > summary { font-weight: 600; color: var(--accent); }
+.clock-examples { display: grid; gap: 6px; margin-top: 8px; }
+.clock-example { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.clock-example-info { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
+.clock-example-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.clock-example-actions button { padding: 4px 9px; font-size: 13px; }
+.clock-method { margin-top: 10px; font-size: 13px; }
+.clock-method p { margin-top: 6px; }
+#clock-drill { width: min(510px, 98vw); max-width: 98vw; }
+#clock-drill::backdrop { background: var(--bg); }
+#clock-drill .bar { gap: 6px; }
+#clock-drill p { margin: 6px 0; }
+.clock-drill-status { margin-top: 6px; }
+#clock-drill-timer { font-variant-numeric: tabular-nums; font-size: 16px; min-width: 48px; text-align: right; color: var(--accent); }
+#clock-drill-timer.low { color: var(--bad); }
+#clock-drill-bar { width: 100%; display: block; height: 8px; accent-color: var(--accent); margin: 4px 0 8px; }
+#clock-drill-bar.low { accent-color: var(--bad); }
+#clock-drill-board { max-width: min(100%, 50dvh); touch-action: none; margin: 8px auto; }
+#clock-drill-form input { flex: 1 0 90px; min-width: 0; width: 100px; }
+#clock-drill-feedback { white-space: pre-line; font-size: 14px; }
+#clock-drill-feedback[data-correct=true] { color: var(--accent); }
+#clock-drill-actions button { font-size: 14px; padding: 5px 9px; }
 @media (max-width: 480px) {
-  #daily-dialog { padding: 12px; }
+  #daily-dialog, #clock-drill { padding: 12px; }
   #daily { padding: 8px 10px; }
+  #time-management .clock-controls button { font-size: 13px; padding: 6px 4px; }
 }
 #review .bar { gap: 7px; font-size: 14px; margin: 7px 0; }
 #review-editor { padding: 8px 14px 14px; margin-bottom: 20px; }

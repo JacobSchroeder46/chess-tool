@@ -616,6 +616,40 @@
   </div>
   <p class="hint" id="daily-tally"></p>
 </dialog>
+<dialog id="clock-drill" aria-labelledby="clock-drill-title">
+  <div class="bar">
+    <h2 id="clock-drill-title">Clock-pressure drill</h2><span class="spacer"></span>
+    <select id="clock-drill-budget" aria-label="Countdown limit">
+      <option value="auto" selected>Auto</option>
+      <option value="5">5s</option>
+      <option value="10">10s</option>
+      <option value="15">15s</option>
+      <option value="30">30s</option>
+    </select>
+    <button id="clock-drill-close">Close</button>
+  </div>
+  <div class="bar clock-drill-status">
+    <p id="clock-drill-prompt" class="spacer"></p>
+    <strong id="clock-drill-timer" role="timer">–</strong>
+  </div>
+  <progress id="clock-drill-bar" aria-label="Time remaining" max="150" value="0"></progress>
+  <div id="clock-drill-board" class="board" role="img"></div>
+  <div id="clock-drill-promo" class="line" hidden></div>
+  <form id="clock-drill-form" class="bar">
+    <input id="clock-drill-input" aria-label="Your move" placeholder="Nf3 or g1f3" maxlength="12" autocomplete="off" required>
+    <button class="primary">Play</button><button type="button" id="clock-drill-reveal">Reveal</button>
+  </form>
+  <p id="clock-drill-feedback" role="status"></p>
+  <div class="bar" id="clock-drill-actions" hidden>
+    <button id="clock-drill-compare">Compare lines</button>
+    <button id="clock-drill-toggle" hidden>Show game move</button>
+    <button id="clock-drill-retry">Try again</button>
+    <button id="clock-drill-open">Open game</button>
+    <span class="spacer"></span>
+    <button class="primary" id="clock-drill-next" hidden>Next</button>
+  </div>
+  <p class="hint" id="clock-drill-tally"></p>
+</dialog>
 <dialog id="blind" aria-labelledby="blind-heading">
   <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
   <p id="blind-prompt"></p>
