@@ -7,19 +7,47 @@ import { openLesson } from "./lesson.js";
 import { setupWeekly } from "./weekly.js";
 import { offerExplore } from "./explore.js";
 import { lineText } from "./opening-depth.js";
+import { moveIdeas } from "../core/ideas.js";
+import { renderProgress } from "./practice-progress.js";
 
 const names = { test: "Delayed test", review: "Saved review", retry: "Puzzle review", opening: "Opening recall", repair: "Opening repair", puzzle: "New puzzle" };
 const ratio = (n, total) => total ? n + "/" + total : "—";
 const setting = (profile) => "daily-goal:" + profile;
+const IDLE = 180_000; // the most one exercise counts, so that a phone left lying around does not train
+const minutes = (ms) => Math.floor(ms / 60_000);
+
+/** Time trained today, kept in this browser. It counts while an exercise is open. */
+function stopwatch() {
+  let since = null, owner = null;
+  const name = () => "daily-time:" + owner, today = () => new Date().toDateString();
+  function read(profile) {
+    owner = profile;
+    try {
+      const { day, ms } = JSON.parse(localStorage.getItem(name()));
+      return day === today() && ms >= 0 ? ms : 0;
+    } catch { return 0; }
+  }
+  function stop() {
+    if (since === null) return;
+    const ms = read(owner) + Math.min(IDLE, performance.now() - since);
+    since = null;
+    localStorage.setItem(name(), JSON.stringify({ day: today(), ms: Math.round(ms) }));
+  }
+  return { read, stop, start(profile) { stop(); owner = profile; since = performance.now(); } };
+}
 
 export function setupDaily({ profile, study, openGame, openOpening, stopPlaying, saveFile }) {
   const dialog = $("daily-dialog"), goal = $("daily-goal"), start = $("daily-start");
   const input = $("daily-form").querySelector("input"), feedback = $("daily-feedback");
+  const watch = stopwatch();
   let plan, drill, owner, timer, refreshId = 0, openingId = 0, reportId = 0;
   const weekly = setupWeekly({ profile, openGame, saveFile, replay: (tasks) => begin({ tasks, index: 0, hits: 0 }) });
 
+  const choice = () => (goal.value.endsWith("m") ? { minutes: parseInt(goal.value, 10), used: watch.read(profile()) } : Number(goal.value));
+
   async function report() {
     const mine = ++reportId, key = profile(), area = $("daily-report");
+    renderProgress($("daily-openings"), { profile: key, current: () => mine === reportId && key === profile() }).catch(showError);
     area.replaceChildren(hint("Checking your later games…"));
     const skills = await core("skillReport", key);
     if (mine !== reportId || key !== profile()) return;
@@ -59,13 +87,14 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
       weekly.reset();
       $("daily-details").open = false;
       $("daily-report").replaceChildren();
+      $("daily-openings").replaceChildren();
       $("daily-count").textContent = $("daily-mix").textContent = "";
       $("daily-progress").value = 0;
       const stored = localStorage.getItem(setting(key));
-      goal.value = ["5", "10", "20"].includes(stored) ? stored : "10";
+      goal.value = [...goal.options].some((o) => o.value === stored) ? stored : "10";
     }
     start.disabled = true;
-    const data = await core("dailyPlan", key, Number(goal.value));
+    const wanted = choice(), data = await core("dailyPlan", key, wanted);
     if (mine !== refreshId || key !== profile()) return;
     plan = data;
     clearTimeout(timer);
@@ -74,13 +103,19 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     timer = setTimeout(() => {
       if (!$("review").hidden && !dialog.open) refresh().catch(showError);
     }, Math.max(1000, change - Date.now() + 100));
-    const tally = `${data.done} of ${data.goal} positions today`;
-    $("daily-progress").max = data.goal;
-    $("daily-progress").value = Math.min(data.done, data.goal);
+    const timed = wanted.minutes, full = timed ? wanted.used >= timed * 60_000 : data.done >= data.goal;
+    const tally = timed ? `${Math.min(minutes(wanted.used), timed)} of ${timed} minutes today · ${data.done} ${data.done === 1 ? "position" : "positions"}`
+      : `${data.done} of ${data.goal} positions today`;
+    $("daily-progress").max = timed ? timed * 60_000 : data.goal;
+    $("daily-progress").value = timed ? Math.min(wanted.used, timed * 60_000) : Math.min(data.done, data.goal);
     $("daily-count").textContent = $("daily-tally").textContent = tally;
     const mix = Object.entries(data.remaining).map(([type, n]) => n + " " + names[type].toLowerCase() + (n === 1 ? "" : "s"));
-    $("daily-mix").textContent = mix.length ? "Up next · " + mix.join(" · ")
-      : data.done >= data.goal ? "Daily goal reached. Come back tomorrow for the next plan."
+    const size = Object.values(data.remaining).reduce((sum, n) => sum + n, 0), sessions = Math.ceil(data.waiting / Math.max(1, size));
+    $("daily-catchup").hidden = !data.catchUp || !size;
+    $("daily-catchup").textContent = `${data.away ? `Welcome back after ${data.away} days. ` : ""}${data.waiting} reviews are waiting, and you don’t need to do them at once. `
+      + `This session takes the ones that matter most. New positions wait until you have caught up, in about ${sessions} ${sessions === 1 ? "session" : "sessions"}.`;
+    $("daily-mix").textContent = mix.length ? (timed ? "Likely to fit · " : "Up next · ") + mix.join(" · ")
+      : full ? (timed ? `That’s your ${timed} minutes for today. Choose a longer time to go on.` : "Daily goal reached. Come back tomorrow for the next plan.")
         : data.unlock ? "Next delayed test available " + new Date(data.unlock).toLocaleString() + "."
         : "No more positions ready. Analyze games, save positions or add an opening to your repertoire.";
     start.hidden = !data.next;
@@ -107,11 +142,14 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     const key = profile(), mine = ++openingId;
     start.disabled = $("daily-next").disabled = true;
     try {
-      const task = await core("beginDaily", key, Number(goal.value), round?.tasks[round.index]);
+      const task = await core("beginDaily", key, choice(), round?.tasks[round.index]);
       if (mine !== openingId || key !== profile() || $("review").hidden) return;
       if (!task || task.study) {
         if (dialog.open) dialog.close();
-        if (task) await study.visit(task.study, true);
+        if (task) {
+          watch.start(key); // until the saved review closes
+          await study.visit(task.study, true);
+        }
         else await refresh();
         return;
       }
@@ -131,6 +169,8 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
       draw(drill);
       if (!dialog.open) dialog.showModal();
       dialog.scrollTop = 0;
+      if (round) watch.stop();
+      else watch.start(key);
     } finally {
       if (mine === openingId) start.disabled = $("daily-next").disabled = false;
     }
@@ -165,6 +205,8 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
         const san = d.legal.find((m) => m.uci === c.uci).san;
         text.push(["Prepared " + san, c.plan].filter(Boolean).join(" · "));
       }
+      const shown = result.choices.find((c) => c.uci === move?.uci) ?? result.choices[0];
+      text.push(moveIdeas(d.root, shown.uci).join(" "));
     } else {
       if (result.test) text.push("Delayed test · " + result.test);
       if (chosen !== result.best) text.push("Stockfish prefers " + result.best + ".");
@@ -177,7 +219,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     d.answered = true;
     draw(d);
     feedback.dataset.correct = String(result.correct);
-    feedback.textContent = text.join("\n");
+    feedback.textContent = text.filter(Boolean).join("\n");
     $("daily-compare").hidden = !result.lesson;
     $("daily-compare").onclick = () => openLesson(d.profile, d.color, result.lesson);
     $("daily-prepare").hidden = !result.opening;
@@ -193,6 +235,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
       return;
     }
     $("daily-next").disabled = true;
+    watch.start(d.profile); // bank the answer, then count reading the explanation
     await refresh();
     if (drill !== d) return;
     $("daily-next").textContent = plan.next && !d.assisted ? "Next" : "Finish";
@@ -225,6 +268,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
   $("daily-close").onclick = () => dialog.close();
   dialog.onclose = () => {
     drill = null;
+    watch.stop();
     openingId++;
     refresh().catch(showError);
   };
@@ -235,7 +279,11 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
   });
   start.onclick = guard(() => begin());
   goal.onchange = guard(() => { localStorage.setItem(setting(profile()), goal.value); return refresh(); });
-  $("blind").addEventListener("close", () => { if (!$("review").hidden) refresh().catch(showError); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) watch.stop();
+    else if (dialog.open && drill && !drill.round) watch.start(drill.profile);
+  });
+  $("blind").addEventListener("close", () => { watch.stop(); if (!$("review").hidden) refresh().catch(showError); });
   window.addEventListener("focus", () => { if (!$("review").hidden && !dialog.open) refresh().catch(showError); });
   return { refresh };
 }

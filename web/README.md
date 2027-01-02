@@ -238,10 +238,25 @@ It only asks sites that have worked for the profile before. The switch is under
 Every button, menu and field takes its height from `--control` in
 `src/ui/style.css`. Don't give a feature its own button size.
 
+**Practice surprises**, in Openings → Repertoire, asks for an answer to replies
+you have none for: first those your opponents played, then those in the opening
+book. Stockfish checks the answer and you can save it. This leaves recall scores
+alone. During recall you can also write down your plan for the move.
+
 ## Today’s training
 
-Open **Train** and pick 5, 10 or 20 positions. The goal is remembered for
-this browser and profile. Progress is calculated from recorded puzzle attempts,
+Open **Train** and pick 5, 15 or 30 minutes, or 5, 10 or 20 positions. The
+choice is remembered for this browser and profile. Time counts while an
+exercise is open, at most three minutes for each, and is kept in this browser
+only. The plan estimates what fits from your recent answers. It never
+interrupts a position: the session ends after the one where the time runs out.
+
+After a break, when at least 15 reviews wait and more than fit, the plan says
+how many wait, takes the openings your games reach and your costliest mistakes
+first, and holds new positions back until you have caught up. An opening move
+recalled after a long gap also comes back later than one recalled on time.
+
+Progress is calculated from recorded puzzle attempts,
 opening recall and rated saved reviews across the whole profile. Each board
 counts once per local day, even with multiple routes or attempts. Game filters
 still apply to the saved review list below the plan.
@@ -252,6 +267,8 @@ covers what is not saved yet. When the first costly move of two or more
 analyzed standard games came on the same board, and the repertoire has no
 answer there, that board joins the plan. It shows the moves that led to it, not
 what was played. **Save an answer** then opens the builder on that board.
+After an answer, opening recall adds what the move does on the board, such as
+what it attacks, covers or opens (`src/core/ideas.js`), and shows your plan.
 Repairs are kept as puzzle attempts, so they return on the puzzle schedule and
 are part of both backup formats.
 
@@ -266,7 +283,14 @@ Positions in saved reviews or the repertoire, earlier attempts and puzzles
 already opened since exposure tracking began are ineligible. The Puzzles tab
 remains unrestricted. The app cannot detect prior study outside the site.
 
-**How am I improving?** separates practice, delayed tests and later decisions
+**How am I improving?** starts with your openings. For each position you
+practiced, it compares games started before and after the first practice: how
+often a saved move was played, and how often the move was costly. It uses
+today's saved moves for both periods. "Better" and "Worse" need at least eight
+decisions on each side and a difference unlikely to be chance, and do not prove
+that practice was the reason. The same report is in Openings → Repertoire.
+
+For tactics, it separates practice, delayed tests and later decisions
 in analyzed standard games. The report picks one theme per position using
 the engine move’s geometry. Puzzle theme overrides can change the practice
 group. Click a theme’s game examples to inspect the evidence. Positions
@@ -515,6 +539,8 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-openings-mobile.mjs
     node scripts/check-health.mjs
     node scripts/check-games.mjs
+    node scripts/check-phone.mjs
+    node scripts/check-sessions.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs

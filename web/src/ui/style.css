@@ -779,6 +779,14 @@ header h1 img { padding: 2px; background: var(--accent); border-radius: 9px; }
 #recall-turn, #recall-status, #recall-count { margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14vh; overflow-y: auto; }
 #recall-input { width: 106px; min-width: 0; flex: 1; }
 #recall-actions { margin-top: 10px; gap: 6px; }
+#recall-plan { margin-top: 8px; font-size: 14px; }
+#recall-plan summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+#recall-plan textarea { flex: 1 1 200px; min-width: 0; }
+#rep-surprise { width: 100%; margin: 4px 0 8px; }
+.progress-change { display: grid; }
+.progress-change small { color: var(--muted); font-size: 12px; }
+#daily-catchup { margin: 8px 0; padding: 9px 11px; border-left: 3px solid var(--accent); background: var(--selected); border-radius: 6px; font-size: 14px; }
+#daily-details h3 { margin: 14px 0 6px; font-size: 15px; }
 @media (max-width: 480px) {
   #tree-tabs { gap: 0; }
   #rep-form { grid-template-columns: minmax(0, 1fr); }
@@ -953,6 +961,7 @@ main:not([data-view=games]) #start-book { display: none; }
   .stats.cards, .stats.cards tbody { display: block; }
   .stats.cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stats.cards tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  .stats.cards.thirds tbody tr { grid-template-columns: 5fr 4fr 3fr; }
   .stats.cards tbody tr:last-child { border-bottom: 0; }
   .stats.cards td { min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
   .stats.cards td:first-child { grid-column: 1 / -1; font-size: 15px; font-weight: 600; }

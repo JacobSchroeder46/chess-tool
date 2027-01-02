@@ -94,8 +94,10 @@ Available now — coverage, recall, depth and execution side by side with the
 positions behind each, a focused session on the weakest of them that plays on
 where games went wrong, and a warning for saved moves that are usually costly.
 Frequent missing replies are suggested under the board. On phones that
-suggestion comes first and long lists are folded. Adjusted results, drills for
-explaining plans, and links to Daily and Puzzles remain planned.
+suggestion comes first and long lists are folded. Surprise
+drills ask for an answer to replies that have none saved, recall explains what
+a move does and keeps your plan, and a report compares games before and after
+practice.
 
 Build on existing recall scheduling, opponent sampling and practice beyond
 the saved line. Add drills for surprises, repairing weaknesses and explaining

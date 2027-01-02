@@ -157,7 +157,7 @@ export function setupContinuation({ snapshot, filters, openGame, goTo, draw, nex
         const play = { level, grades, path: codes(path.slice(d.path.length)).join(" "),
           root: d.root, prefix: codes(d.path).join(" ") };
         await core("editRepertoire", d.profile, { kind: "play", root: row.root, path: row.path,
-          color: d.color, updated: d.attempt, play });
+          color: d.color, updated: d.attempt, saved: d.saved, play });
       }
       if (r !== round) return;
       const label = d.assisted ? "Unscored practice" : "Saved";

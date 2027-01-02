@@ -16,6 +16,7 @@ const invalid = () => { throw new Error("Invalid opening position, move or train
 const timestamp = (n) => Number.isSafeInteger(n) && n > 0 && n < 8.64e15;
 const colorAt = (fen) => fen.split(" ")[1] === "w" ? "white" : "black";
 const day = 86400000;
+const STEPS = [1, 3, 7, 14, 30]; // days until an answer comes back, after each recall in a row
 
 function route(root, path) {
   if (typeof root !== "string" || root.length > 180 || typeof path !== "string" || path.length > 1200) invalid();
@@ -126,8 +127,13 @@ export function dueAt({ attempts }) {
   if (!attempts.length) return 0;
   const last = attempts.at(-1);
   if (!last.hit) return last.at + 10 * 60000;
-  const streak = attempts.length - 1 - attempts.findLastIndex((a) => !a.hit);
-  return last.at + [1, 3, 7, 14, 30][Math.min(4, streak - 1)] * day;
+  let step = -1;
+  attempts.forEach(({ hit, at }, i) => {
+    // Recalled after a long break: what was remembered that long can wait as long.
+    const kept = i ? STEPS.findLastIndex((days) => days * day <= at - attempts[i - 1].at) : -1;
+    step = hit ? Math.min(STEPS.length - 1, Math.max(step + 1, kept)) : -1;
+  });
+  return last.at + STEPS[step] * day;
 }
 
 export function repertoireList(archive, profile, color) {
@@ -229,7 +235,7 @@ export async function editRepertoire(archive, profile, action) {
   }
   return transact(archive.db, ["repertoire"], "readwrite", async (tx) => {
     const store = tx.objectStore("repertoire");
-    let added = 0, result;
+    let added = 0, result, saved;
     for (const edit of edits) {
       const point = kind === "line" ? route(pos.root, edit.path) : pos;
       const key = [profile, point.key];
@@ -261,7 +267,8 @@ export async function editRepertoire(archive, profile, action) {
         record.attempts.push(result);
       } else if (kind === "play" && old) {
         const attempt = record.attempts.at(-1);
-        if (!attempt || attempt.play || old.updated !== action.updated || attempt.at !== action.updated) {
+        // `saved` is the plan written in the same drill. Any other edit since then is a conflict.
+        if (!attempt || attempt.play || old.updated !== (action.saved ?? action.updated) || attempt.at !== action.updated) {
           throw new Error("This recall attempt has changed. Reopen the drill.");
         }
         const first = action.play?.path?.split(" ")[0];
@@ -271,8 +278,9 @@ export async function editRepertoire(archive, profile, action) {
       const moves = choiceMoves(record);
       if (versions.at(-1)?.moves.join(" ") !== moves.join(" ")) versions.push({ at: updated, moves });
       store.put({ ...cleanRepertoire({ ...record, updated, versions }), profile });
+      saved = updated;
     }
-    return { added, result };
+    return { added, result, saved };
   });
 }
 

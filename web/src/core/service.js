@@ -23,6 +23,8 @@ import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
 import { editTraining, markSeen, trainingData } from "./training.js";
 import { dailyPlan, skillReport } from "./daily.js";
+import { surprises } from "./surprises.js";
+import { practiceProgress } from "./practice-progress.js";
 import { weeklyReport } from "./weekly.js";
 import { puzzleHint, puzzleLesson } from "./lesson.js";
 
@@ -168,6 +170,9 @@ export function createService({ db, createEngine, exclusively, onChange, network
       repertoireReport: (profile, color, params, retrospective) => repertoireReport(archive, profile, color, params, retrospective),
       repertoireHealth: (profile, params, color) => repertoireHealth(archive, profile, params, color),
       laterDecisions: (profile, color, params) => laterDecisions(archive, profile, color, params),
+      surprises: async (profile, params, color) => surprises(archive, profile, params, color, (await import("./book.js")).openingBook),
+      practiceProgress: async (profile, params, color) =>
+        practiceProgress(archive, profile, params, color, (await import("./book.js")).openingNames()),
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       openingDepth: (profile, params, color, options) => openingDepth(archive, profile, params, color, options),

@@ -8,6 +8,7 @@ import { acceptable } from "./lesson.js";
 import { opponentOf } from "./filters.js";
 import { legalMoves } from "./legal.js";
 import { openingNeeds } from "./openings.js";
+import { median } from "./opening-depth.js";
 
 // Pick one observable motif per position. A generic capture or quiet move is
 // still a useful puzzle, but too broad to call a test of the same tactic.
@@ -42,8 +43,24 @@ export async function puzzleData(archive, profile) {
   return { puzzles, attempts, trained, last, seen };
 }
 
+/** Seconds one position takes: the usual recent answer, and some time to read the explanation. */
+export function pace(attempts) {
+  const times = attempts.slice(-40).map((a) => a.time_taken_ms).filter((ms) => ms > 0).map((ms) => Math.min(ms, 180_000) / 1000);
+  return (times.length >= 5 ? median(times) : 25) + 15;
+}
+
+const AWAY = 7; // days without training that count as a break
+const BACKLOG = 15; // waiting reviews, from where on new positions can wait
+
+/**
+ * What to train next. goal: 5, 10 or 20 positions, or {minutes: 5, 15 or 30, used: ms trained today}.
+ * With more reviews waiting than fit, it takes those that matter most and adds nothing new.
+ */
 export async function dailyPlan(archive, profile, goal = 10) {
-  if (![5, 10, 20].includes(goal)) throw new Error("Choose a daily goal of 5, 10 or 20 positions.");
+  const timed = typeof goal === "object" && goal !== null;
+  if (timed ? ![5, 15, 30].includes(goal.minutes) || !(goal.used >= 0) : ![5, 10, 20].includes(goal)) {
+    throw new Error("Choose a daily goal of 5, 10 or 20 positions, or 5, 15 or 30 minutes.");
+  }
   const [{ puzzles, attempts, trained, last, seen }, studies, repertoire] = await Promise.all([
     puzzleData(archive, profile), reviewInbox(archive, profile, {}), repertoireList(archive, profile),
   ]);
@@ -53,7 +70,9 @@ export async function dailyPlan(archive, profile, goal = 10) {
   const states = puzzleStates(attempts), done = new Set(), known = new Set(seen);
   const buckets = { test: [], review: [], retry: [], opening: [], repair: [], puzzle: [] };
   const completed = { test: 0, review: 0, retry: 0, opening: 0, repair: 0, puzzle: 0 };
+  let trainedAt = 0;
   function credit(type, key, at) {
+    if (at <= now) trainedAt = Math.max(trainedAt, at);
     if (at >= midnight && at <= now && !done.has(key)) {
       completed[type]++;
       done.add(key);
@@ -107,7 +126,12 @@ export async function dailyPlan(archive, profile, goal = 10) {
     buckets[type].push({ type, key, gameId: p.game_id, ply: p.ply, due: state?.due_at * 1000 || 0,
       previous: last.get(key)?.attempted_at ?? null, test: fresh ? p.theme : null, drop: p.win_drop });
   }
-  buckets.retry.sort(byDue);
+  const scheduled = (item) => item.due > 0 || item.type === "review";
+  const waiting = Object.values(buckets).flat().filter(scheduled).length;
+  const left = timed ? goal.minutes * 60 - goal.used / 1000 : 0;
+  const size = timed ? done.size + (left > 0 ? Math.ceil(left / pace(attempts)) : 0) : goal;
+  const catchUp = waiting >= BACKLOG && waiting > size - done.size;
+  buckets.retry.sort(catchUp ? (a, b) => b.drop - a.drop : byDue);
   buckets.review.sort(byDue);
   // Reviews before new answers, and those your games reach most before the others.
   buckets.opening.sort((a, b) => Number(!a.due) - Number(!b.due) || b.met - a.met || a.due - b.due);
@@ -118,13 +142,14 @@ export async function dailyPlan(archive, profile, goal = 10) {
   // same priority, so even a short session mixes kinds of work.
   const plan = [], used = new Set(done), counts = { ...completed };
   const queues = Object.keys(buckets);
-  while (plan.length + done.size < goal) {
+  while (plan.length + done.size < size) {
     const choices = [];
     for (const type of queues) {
       const queue = buckets[type];
       while (queue.length && used.has(queue[0].key)) queue.shift();
       if (!queue.length) continue;
-      const priority = type === "test" && counts.test === 0 ? -1 : counts[type] + (queue[0].due ? 0 : 1);
+      const late = catchUp && !scheduled(queue[0]) ? 1000 : 0;
+      const priority = late + (type === "test" && counts.test === 0 ? -1 : counts[type] + (queue[0].due ? 0 : 1));
       choices.push({ priority, type });
     }
     if (!choices.length) break;
@@ -136,7 +161,9 @@ export async function dailyPlan(archive, profile, goal = 10) {
   }
   const remaining = {};
   for (const { type } of plan) remaining[type] = (remaining[type] ?? 0) + 1;
-  return { goal, done: done.size, remaining, next: plan[0] ?? null, unlock };
+  const away = trainedAt ? Math.floor((now - trainedAt) / day) : 0;
+  return { goal: timed ? null : goal, done: done.size, remaining, next: plan[0] ?? null, unlock,
+    waiting, catchUp, away: away >= AWAY ? away : 0 };
 }
 
 // Analyze all eligible decisions, including successes. Restricting the

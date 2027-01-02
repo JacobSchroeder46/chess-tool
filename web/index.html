@@ -200,8 +200,9 @@
       <section id="daily" aria-labelledby="daily-title">
         <div class="bar">
           <h2 id="daily-title">Today’s training</h2><span class="spacer"></span>
-          <select id="daily-goal" aria-label="Daily position goal">
-            <option value="5">5 positions</option><option value="10" selected>10 positions</option><option value="20">20 positions</option>
+          <select id="daily-goal" aria-label="How much to train today">
+            <optgroup label="By time"><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option></optgroup>
+            <optgroup label="By number"><option value="5">5 positions</option><option value="10" selected>10 positions</option><option value="20">20 positions</option></optgroup>
           </select>
         </div>
         <progress id="daily-progress" aria-label="Today’s progress" max="10" value="0"></progress>
@@ -209,6 +210,7 @@
           <strong id="daily-count" class="spacer" role="status"></strong>
           <button class="primary" id="daily-start" disabled>Start</button>
         </div>
+        <p id="daily-catchup" hidden></p>
         <p id="daily-mix" class="hint"></p>
         <details id="weekly">
           <summary>Weekly coaching report</summary>
@@ -225,8 +227,11 @@
         </details>
         <details id="daily-details">
           <summary>How am I improving?</summary>
+          <h3>Openings in your games</h3>
+          <div id="daily-openings"></div>
+          <h3>Tactics in your games</h3>
           <div id="daily-report"></div>
-          <p class="hint">Today counts distinct boards across this profile and resets at local midnight. Delayed tests use a different puzzle at least 24 hours after practicing a theme. They exclude recorded attempts and previously opened puzzles tracked here or restored from a backup.</p>
+          <p class="hint">Time counts while a daily exercise is open, at most three minutes for each. Today counts distinct boards across this profile and resets at local midnight. Delayed tests use a different puzzle at least 24 hours after practicing a theme. They exclude recorded attempts and previously opened puzzles tracked here or restored from a backup.</p>
         </details>
       </section>
       <div id="review-editor" hidden>
@@ -330,6 +335,7 @@
               <div><h2 id="rep-heading"></h2><p id="rep-stats" class="hint"></p><button id="rep-health" type="button" title="Coverage, recall, depth and execution">Repertoire health ↓</button></div>
               <span class="spacer"></span><button id="rep-train" class="primary">Train</button>
             </div>
+            <button id="rep-surprise" type="button" hidden>Practice surprises</button>
             <details id="rep-coverage" hidden>
               <summary id="rep-summary">Opening deviations</summary>
               <div id="rep-departures"></div>
@@ -353,6 +359,10 @@
             </section>
             <div class="bar"><strong>Prepared positions</strong><span class="spacer"></span><button id="rep-export">Export PGN</button></div>
             <div><div id="rep-list"></div></div>
+            <details id="rep-progress" hidden>
+              <summary>Has practice helped in games?</summary>
+              <div id="rep-progress-content"></div>
+            </details>
             <details id="rep-follow" hidden>
               <summary id="rep-follow-title">Beyond the repertoire</summary>
               <div id="rep-later"></div>
@@ -696,6 +706,10 @@
     <button class="primary">Play</button><button type="button" id="recall-reveal">Reveal</button>
   </form>
   <p id="recall-status" role="status"></p>
+  <details id="recall-plan" hidden>
+    <summary></summary>
+    <form class="bar"><textarea rows="2" maxlength="2000" aria-label="Your plan" placeholder="What should you play for after this move?" required></textarea><button>Save plan</button></form>
+  </details>
   <div class="bar" id="recall-play" hidden>
     <label>Stockfish <select id="recall-level"></select></label>
     <button class="primary" id="recall-begin">Play 3 moves</button>
