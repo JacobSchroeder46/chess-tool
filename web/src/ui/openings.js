@@ -4,6 +4,7 @@ import { drawBoard } from "./board.js";
 import { offerExplore } from "./explore.js";
 import { createBook } from "./book.js";
 import { setupDepth } from "./opening-depth.js";
+import { setupPositions } from "./opening-positions.js";
 import { setupRepertoire } from "./repertoire.js";
 import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
@@ -17,7 +18,7 @@ let root; // FEN the path starts from; undefined for the normal starting positio
 let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
 let tree = null; // the position shown, as last received
 let picked = null;
-let book, depth, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
+let book, depth, positions, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const snapshot = () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices });
@@ -36,18 +37,13 @@ export function setUpOpenings(parts) {
     saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
     open: () => { mode = "repertoire"; return renderPanel(); },
   });
-  depth = setupDepth({
+  const reports = {
     profile: page.profile, filters: page.filters, color: perspective, openGame: page.openGame, analyze: page.analyze,
     goTo: showPosition,
-  });
-  for (const link of $("openings-links").querySelectorAll("button")) {
-    link.onclick = () => {
-      const section = $(link.dataset.section);
-      section.open = true;
-      section.scrollIntoView({ block: "start" });
-      section.querySelector("summary").focus({ preventScroll: true });
-    };
-  }
+  };
+  depth = setupDepth(reports);
+  positions = setupPositions(reports);
+  for (const link of $("openings-links").querySelectorAll("button")) link.onclick = () => openReport(link.dataset.section);
   for (const key of modes) {
     $("browse-" + key).onclick = guard(() => {
       mode = key;
@@ -79,6 +75,16 @@ export function setUpOpenings(parts) {
   }));
 }
 
+/** Unfold one of the reports below the board and go there. */
+export function openReport(id) {
+  const section = $(id);
+  depth.stay();
+  positions.stay();
+  section.open = true;
+  section.scrollIntoView({ block: "start" });
+  section.querySelector("summary").focus({ preventScroll: true });
+}
+
 export function drillDecision(row) {
   repertoire.drill(row);
 }
@@ -87,6 +93,7 @@ export function drillDecision(row) {
 export function resetOpenings() {
   stopExplorer();
   depth?.reset();
+  positions?.reset();
   chosen = "white";
   mode = "book";
   context = "";
@@ -98,6 +105,7 @@ export function resetOpenings() {
 /** Show the position after these moves, seen by the given color. */
 export function exploreFrom(moves, start, color, reason = "") {
   depth.stay();
+  positions.stay();
   root = start;
   path = moves;
   mode = reason ? "style" : "book";
@@ -123,7 +131,7 @@ export async function loadOpenings() {
   $("perspective-note").textContent = locked ? `The Color filter is set to ${capital(locked)}.` : "";
   await loadTree(); // first, because it is what the player looks at
   if (mine !== reportRequest) return;
-  const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh()]);
+  const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh(), positions.refresh()]);
   if (mine === reportRequest) renderReport(report);
 }
 

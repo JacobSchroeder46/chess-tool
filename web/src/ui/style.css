@@ -354,8 +354,37 @@ td .move { white-space: nowrap; }
 .depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .depth-chip { padding: 5px 9px; font-size: 13px; border-radius: 14px; font-variant-numeric: tabular-nums; }
 .depth-chip.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-#depth .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
+:is(#depth, #positions) .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
 .depth-method p { margin-top: 5px; }
+#positions-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; font-size: 14px; }
+#positions-content > :is(div, section, details) { width: 100%; }
+#positions-content :is(h3, p) { margin: 0; }
+#positions-content > h3 { margin-top: 6px; }
+.position-crumbs button { padding: 4px 8px; font-size: 13px; color: var(--accent); }
+.position-tiles .depth-event { align-content: start; }
+.position-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.position-readout { min-height: 1.45em; font-variant-numeric: tabular-nums; }
+.position-chart { display: flex; gap: 6px; max-width: 640px; }
+.position-axis { display: flex; flex-direction: column; justify-content: space-between; height: 120px; margin: -7px 0; padding: 0; text-align: right; color: var(--muted); font-size: 11px; box-sizing: content-box; }
+.position-bars { display: flex; flex: 1; min-width: 0; background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 53px / 100% 1px no-repeat, linear-gradient(var(--muted), var(--muted)) 0 106px / 100% 1px no-repeat; }
+.position-bars button { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+.position-bars button:disabled { opacity: 1; cursor: default; }
+.position-bars small { font-size: 11px; height: 16px; white-space: nowrap; }
+.position-plot { display: flex; align-items: end; justify-content: center; width: 100%; height: 106px; }
+.position-bar { width: min(24px, calc(100% - 4px)); min-height: 2px; background: var(--win); border-radius: 4px 4px 0 0; box-sizing: border-box; }
+.position-bars button:disabled .position-bar { visibility: hidden; }
+.position-bars .few .position-bar { background: none; border: 2px solid var(--win); border-bottom: 0; }
+.position-bars button[aria-pressed=true] { background: var(--selected); color: var(--text); }
+@media (hover: hover) { .position-bars button:hover:not(:disabled) { background: var(--selected); color: var(--text); } }
+.position-bars button[aria-pressed=true] small { font-weight: 650; }
+.position-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+.position-lines > :is(div, p) { width: 100%; }
+.position-lines .table-wrap { margin: 0; }
+.position-lines select { padding: 5px 8px; font-size: 13px; }
+.position-lines td small { display: block; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.position-lines .open { border: 0; padding: 2px 0; background: none; color: var(--accent); font-weight: 600; text-align: left; white-space: normal; }
+.position-lines .few { opacity: .6; }
+@media (max-width: 600px) { .position-lines :is(th, td) { padding: 6px 5px; } .position-tiles .depth-event { padding: 8px; } }
 dialog { max-width: min(440px, calc(100vw - 32px)); padding: 16px 20px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog h2 { margin: 0; }

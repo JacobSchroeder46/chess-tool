@@ -11,13 +11,13 @@ const EVENTS = {
   costly: { title: "First costly move", chip: "Costly", about: "Your first loss of at least 100 cp or 10 percentage points in winning chances." },
 };
 const KEYS = Object.keys(EVENTS);
-const plural = (n, word = "game") => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n, word = "game") => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const numberAt = (ply) => 1 + Math.floor(ply / 2);
-const san = ({ san, number, color }) => `${number}${color === "white" ? "." : "…"} ${san}`;
+export const san = ({ san, number, color }) => `${number}${color === "white" ? "." : "…"} ${san}`;
 const think = (seconds) => (seconds < 60 ? `${Math.round(seconds)}s` : formatClock(seconds));
 
 /** The last moves before the decision. The button's title has the whole line. */
-function lineText(path, last = path.length) {
+export function lineText(path, last = path.length) {
   const shown = path.slice(-last);
   const text = shown.map((move, i) => (i && move.color === "black" ? move.san : san(move))).join(" ");
   return (shown.length < path.length ? "… " : "") + (text || "Starting position");

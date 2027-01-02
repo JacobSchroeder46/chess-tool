@@ -16,6 +16,7 @@ import { LiveAnalysis } from "./live.js";
 import { reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
 import { depthRoutes, openingDepth } from "./opening-depth.js";
+import { openingPositions } from "./opening-positions.js";
 import { editRepertoire, gamePlans, laterDecisions, planMatcher, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
@@ -163,6 +164,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),
       openingDepth: (profile, params, color, options) => openingDepth(archive, profile, params, color, options),
+      openingPositions: async (profile, params, color, options) =>
+        openingPositions(archive, profile, params, color, (await import("./book.js")).openingNames(), options),
       depthRoutes: (profile, items) => depthRoutes(archive, profile, items),
       trends: (profile, params, gapMinutes) => trends(archive, profile, params, gapMinutes),
       habitsReport: (profile, params, gapMinutes) => habitsReport(archive, profile, params, gapMinutes),

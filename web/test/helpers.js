@@ -5,8 +5,10 @@ import { normalizeMove } from "chessops/chess";
 import { parseFen } from "chessops/fen";
 import { makeUci, parseUci } from "chessops/util";
 import { setupPosition } from "chessops/variant";
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import { openDatabase } from "../src/core/db.js";
+import { readBoards } from "../src/core/pgn.js";
+import { gradeGame } from "../src/core/quality.js";
 import { createService } from "../src/core/service.js";
 
 let databases = 0;
@@ -105,4 +107,42 @@ export function realEngine() {
   process.on("error", (error) => worker.onerror(error));
   onTestFinished(() => { process.kill(); });
   return worker;
+}
+
+const clock = (left) => `{[%clk 0:${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}]}`;
+
+/**
+ * Games a day apart from 1 January, oldest first, in blitz with 180 seconds:
+ * {moves: "e4 e5 ...", result, spent: [own think times, null without a tag], cps, rows, color}.
+ * cps are White's scores from the initial position on, the last one repeating.
+ */
+export async function openingArchive(games) {
+  const app = await setUp();
+  const pgns = games.map(({ moves, spent = [], color = "white", control = "180", headers = "", day = null, result = "1-0" }, i) => {
+    let left = 180, own = 0;
+    const text = moves.split(" ").map((san, ply) => {
+      const white = ply % 2 === 0, mine = white === (color === "white");
+      let tag = ` ${clock(180)}`;
+      if (mine) {
+        const used = spent[own++];
+        if (used === null) tag = "";
+        else tag = ` ${clock(left -= used ?? 1)}`;
+      }
+      return `${white ? `${1 + ply / 2}. ` : `${(ply + 1) / 2}... `}${san}${tag}`;
+    }).join(" ");
+    const { pgn } = chesscomRecord(i + 1, new Date(Date.UTC(2026, 0, day ?? 1 + i, 12)).toISOString(),
+      { moves: text, result, ...(color === "white" ? {} : { white: "Rival", black: "Tester" }) });
+    return headers + pgn.replace('[TimeControl "180"]', `[TimeControl "${control}"]`);
+  });
+  await app.imported("importPgn", "Tester", new Blob([pgns.join("\n\n")]));
+  const stored = (await app.service.archive.games("tester")).toSorted((a, b) => a.sort_time - b.sort_time);
+  expect(stored).toHaveLength(games.length);
+  for (const [i, { cps, rows }] of games.entries()) {
+    if (!cps) continue;
+    const { boards, ucis } = readBoards(pgns[i]);
+    const scores = boards.map((_, ply) => ({ cp: cps[Math.min(ply, cps.length - 1)], mate: null, best: "a1a1", line: "x" }));
+    await app.service.archive.saveAnalysis("tester", stored[i].id, stored[i].pgn_sha256,
+      { engine: "x", depth: 10, capped: 0, rows: gradeGame(boards, ucis, scores).slice(0, rows) });
+  }
+  return { ...app, ids: stored.map(({ id }) => id) };
 }

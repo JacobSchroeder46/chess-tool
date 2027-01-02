@@ -14,7 +14,7 @@ import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
 import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
-import { drillDecision, exploreFrom, loadOpenings, openingsKey, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { drillDecision, exploreFrom, loadOpenings, openingsKey, openReport, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
 import { offerSave, setupPlanSaver } from "./save-plan.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
@@ -1065,6 +1065,12 @@ async function loadTrends() {
   ]);
   if (mine === trendsRequest && key === profile) {
     renderTrends(data, showGames, {
+      openOpenings: guard(async () => {
+        showView("openings");
+        openReport("positions");
+        await loadOpenings();
+        if (view === "openings") openReport("positions");
+      }),
       habits,
       profileKey: key,
       openGame: async (id) => {

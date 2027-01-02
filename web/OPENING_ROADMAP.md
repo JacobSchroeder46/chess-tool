@@ -70,8 +70,12 @@ Next, preview existing choices alongside new additions and link Insights to the 
 Available now — typical move, sample and exclusions for four separate events:
 preparation running out, leaving a known plan, the first long think and the
 first costly move. Filter examples by move range, open any event on its exact
-board, and compare with the plan at game time or today's. Evaluation at moves
-5, 10 and 15, results by line and changes over time remain planned.
+board, and compare with the plan at game time or today's.
+
+Positions after moves 5, 10 and 15 show the playable share and typical
+evaluation by opening, variation and period, with examples of where the
+position slipped, including quiet slips without a costly move. Trends links
+there. Later, adjust for opponent strength and analysis depth.
 
 Show typical move numbers for first departure, first slowdown and first
 significant mistake separately. Include games without an event in the

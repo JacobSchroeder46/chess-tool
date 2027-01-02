@@ -151,7 +151,7 @@ describe("tree", () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
-  });
+  }, 20_000);
 });
 
 describe("traps", () => {

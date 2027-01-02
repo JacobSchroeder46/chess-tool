@@ -9,7 +9,7 @@ const OPPONENT_LISTS = {
 let opponentList = "most_played";
 
 /** showOpponent({opponent, source}) lists the games against an opponent. */
-export function renderTrends(data, showOpponent, { habits = null, profileKey = "", openGame = null } = {}) {
+export function renderTrends(data, showOpponent, { habits = null, profileKey = "", openGame = null, openOpenings = null } = {}) {
   const { overall, sessions, opponents } = data;
   const resultTable = (title, rows) => table([title, "Games", "Win / draw / loss %", "Score"],
     rows.map((r) => el("tr", {}, ...cells(r.label, r.games, r.games ? resultBar(r) : "–", percent(r.score)))));
@@ -41,6 +41,10 @@ export function renderTrends(data, showOpponent, { habits = null, profileKey = "
     parts.push(hint("No live games match these filters."));
   }
 
+  if (openOpenings) {
+    parts.push(heading("Openings"), hint("See how playable your positions are after moves 5, 10 and 15, by opening and over time."),
+      el("button", { type: "button", id: "trends-openings", textContent: "Opening positions over time →", onclick: openOpenings }));
+  }
   parts.push(heading("Opponents"));
   if (!opponents.most_played.length) {
     parts.push(hint("No opponents match these filters."));

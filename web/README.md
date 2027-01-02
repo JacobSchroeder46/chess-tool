@@ -42,6 +42,21 @@ repetition, trends, and backups. Only here:
   each game began. Choose **Today's plan** to compare older games with your
   current choices. The timing of two events doesn't show that one caused
   the other.
+- **Openings → Positions after moves 5, 10 and 15** shows how often you stand
+  at −1.00 or better once both sides have made that many moves, with the
+  median evaluation from your side. Each checkpoint has its own sample. Games
+  that ended sooner are counted beside it with the number lost, because
+  leaving them out can flatter the later checkpoints. Tap a checkpoint to
+  change the chart and examples. The chart uses months, quarters or years,
+  whichever fits, and outlines bars with fewer than five games. Tap a bar
+  for the games of that period. **By opening** uses the deepest position each
+  game reached in the Lichess book, so move orders and site names don't
+  split a line. Tap one to see its variations, and sort by least playable to
+  find where to work. **Where it slipped** lists games that dropped below
+  −1.00 since the previous checkpoint and opens your move that lost most.
+  **Quiet slips** had no costly move, only smaller losses that added up.
+  **Trends → Opening positions over time** leads here too. Periods differ in
+  opponents and analysis depth, so small changes mean little.
 - **Insights → Suggest** jumps to a book decision in the selected opening,
   weighting repeated evaluation losses and how often you reached the board.
   **Openings → For you** checks moves for the side you chose. It looks at
@@ -440,6 +455,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-openings.mjs
     node scripts/check-deviations.mjs
     node scripts/check-depth.mjs
+    node scripts/check-positions.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -456,6 +472,8 @@ The deviation check covers before and after dates, game flags, recall,
 and saving from a game or Explore. It supports `--webkit` and `--live`.
 The depth check covers exclusions, plan dates, example filters and opening
 the exact decision on narrow screens. It supports `--webkit` and `--live`.
+The positions check covers checkpoints, periods, lines, quiet slips and the
+way in from Trends, with the same options.
 The opening check exercises the weakness report, reply coverage, move
 preferences and resume on a phone-sized screen. It supports `--webkit` and
 `--live` and uses synthetic games in a temporary browser context.
@@ -509,6 +527,7 @@ export a backup before and import it after.
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |
 | `src/core/opening-depth.js` | Where preparation ends or is left, the first long think and the first costly move. |
+| `src/core/opening-positions.js` | Positions after moves 5, 10 and 15, by line and period, and where they slipped. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |
 | `src/core/habits.js` | Joint schedule heatmap, per-control fatigue curve and break-rule check. |

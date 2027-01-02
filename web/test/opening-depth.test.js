@@ -2,45 +2,11 @@
 import { INITIAL_FEN } from "chessops/fen";
 import { describe, expect, test } from "vitest";
 import { median } from "../src/core/opening-depth.js";
-import { readBoards } from "../src/core/pgn.js";
-import { gradeGame } from "../src/core/quality.js";
-import { chesscomRecord, setUp } from "./helpers.js";
+import { openingArchive } from "./helpers.js";
 
-const clock = (left) => `{[%clk 0:${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}]}`;
-
-/**
- * Games a day apart from 1 January, oldest first, in blitz with 180 seconds:
- * {moves: "e4 e5 ...", spent: [own think times, null without a tag], cps, rows, color}.
- * cps are White's scores from the initial position on, the last one repeating.
- */
+/** openingArchive with the report, its events by key, and a way to save dated plans. */
 async function archiveOf(games) {
-  const app = await setUp();
-  const pgns = games.map(({ moves, spent = [], color = "white", control = "180", headers = "", day = null }, i) => {
-    let left = 180, own = 0;
-    const text = moves.split(" ").map((san, ply) => {
-      const white = ply % 2 === 0, mine = white === (color === "white");
-      let tag = ` ${clock(180)}`;
-      if (mine) {
-        const used = spent[own++];
-        if (used === null) tag = "";
-        else tag = ` ${clock(left -= used ?? 1)}`;
-      }
-      return `${white ? `${1 + ply / 2}. ` : `${(ply + 1) / 2}... `}${san}${tag}`;
-    }).join(" ");
-    const { pgn } = chesscomRecord(i + 1, new Date(Date.UTC(2026, 0, day ?? 1 + i, 12)).toISOString(),
-      { moves: text, ...(color === "white" ? {} : { white: "Rival", black: "Tester" }) });
-    return headers + pgn.replace('[TimeControl "180"]', `[TimeControl "${control}"]`);
-  });
-  await app.imported("importPgn", "Tester", new Blob([pgns.join("\n\n")]));
-  const stored = (await app.service.archive.games("tester")).toSorted((a, b) => a.sort_time - b.sort_time);
-  expect(stored).toHaveLength(games.length);
-  for (const [i, { cps, rows }] of games.entries()) {
-    if (!cps) continue;
-    const { boards, ucis } = readBoards(pgns[i]);
-    const scores = boards.map((_, ply) => ({ cp: cps[Math.min(ply, cps.length - 1)], mate: null, best: "a1a1", line: "x" }));
-    await app.service.archive.saveAnalysis("tester", stored[i].id, stored[i].pgn_sha256,
-      { engine: "x", depth: 10, capped: 0, rows: gradeGame(boards, ucis, scores).slice(0, rows) });
-  }
+  const app = await openingArchive(games);
   const report = async (options, color = "white", params = {}) => {
     const found = await app.core("openingDepth", "tester", params, color, options);
     return { ...found, ...Object.fromEntries(found.events.map((event) => [event.key, event])) };
@@ -49,7 +15,7 @@ async function archiveOf(games) {
     games: [], saved_filters: [], puzzle_attempts: [], analyses: [],
     repertoire: rows.map(([path, moves, at = Date.UTC(2025, 0, 1)]) => ({ root: INITIAL_FEN, path, updated: at, attempts: [],
       choices: moves.split(" ").map((uci) => ({ uci, plan: "" })) })) });
-  return { ...app, ids: stored.map(({ id }) => id), report, plan };
+  return { ...app, report, plan };
 }
 
 const positions = (event) => event.ranges.flatMap(({ groups }) => groups);

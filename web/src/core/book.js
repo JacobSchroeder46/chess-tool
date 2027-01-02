@@ -2,7 +2,7 @@
 // different move order, so index every step by position, including castling.
 import { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
-import { positionFen, positionKey, writeUci } from "./position.js";
+import { parsePosition, positionFen, positionKey, writeUci } from "./position.js";
 import { expandLine } from "./studies.js";
 
 const tables = import.meta.glob("../../opening-data/*.tsv", { query: "?raw", eager: true, import: "default" });
@@ -27,8 +27,16 @@ for (const table of Object.values(tables)) {
     }
     const board = key(pos);
     if (!index.has(board)) index.set(board, { lines: [] });
-    index.get(board).title ??= eco + " · " + name;
+    const node = index.get(board);
+    node.title ??= eco + " · " + name;
+    node.name ??= name;
   }
+}
+
+let names;
+/** Zobrist hash -> name, for every named position. For indexed games, which have no moves. */
+export function openingNames() {
+  return names ??= new Map([...index].filter(([, { name }]) => name).map(([board, { name }]) => [parsePosition(board), name]));
 }
 
 export const hasBookMove = (fen) => Boolean(index.get(positionKey(fen))?.lines.length);
