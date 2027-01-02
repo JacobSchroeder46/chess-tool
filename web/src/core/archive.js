@@ -5,6 +5,7 @@ import { summarizeGameClocks } from "./clock.js";
 import { summarizeGame } from "./coaching.js";
 import { summarizeGameEndgames } from "./endgames.js";
 import { summarizeGameStructures } from "./structures.js";
+import { summarizeCourse } from "./game-course.js";
 import { done, startingWith, transact } from "./db.js";
 import { SCRAMBLE_WINS, cleanFilters, selectGames } from "./filters.js";
 import { moveDurations, readPositions, replay } from "./pgn.js";
@@ -58,7 +59,7 @@ export class Archive {
     this.db = db;
     this.onChange = onChange;
     this.lists = new Map(); // profile -> promise of its games, to filter without reading them again
-    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map(), clocks: new Map(), endgames: new Map(), structures: new Map() }; // profile -> what compute() found last time
+    this.computed = { summaries: new Map(), lines: new Map(), tactics: new Map(), weekly: new Map(), clocks: new Map(), endgames: new Map(), structures: new Map(), course: new Map() }; // profile -> what compute() found last time
   }
 
   /** Forget the games in memory, because the database has changed. */
@@ -421,6 +422,13 @@ export class Archive {
   endgames(profile) {
     return this.compute("endgames", profile, (game) => Boolean(game.color && game.endgames.length),
       (game, run, positions) => summarizeGameEndgames(game, run, positions));
+  }
+
+  /**
+   * game id -> {lead, king}: leads and comebacks, castling and moves around the king.
+   */
+  course(profile) {
+    return this.compute("course", profile, (game) => Boolean(game.color && game.index_version && !game.skipped), summarizeCourse);
   }
 
   /**

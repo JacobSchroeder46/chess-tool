@@ -73,6 +73,8 @@ try {
   await shot("daily");
   await fits("daily");
   await tap("#daily-close");
+  // Closing steps back in the browser history. Reloading during that step would be cancelled.
+  await page.waitForFunction(() => !history.state?.covers);
   await wait("#daily-count", "1 position");
   const time = await page.evaluate(() => JSON.parse(localStorage.getItem("daily-time:tester")).ms);
   assert(time > 50 && time < 20000, `counted ${time} ms`);

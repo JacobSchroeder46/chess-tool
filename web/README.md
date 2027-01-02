@@ -441,6 +441,25 @@ classification uses piece count only and does not prove an exact tablebase
 result. Endgame practice stays separate from first-try puzzle and opening
 recall scores, while recording exposure consistently with other drills.
 
+## Openings for the ratings
+
+The opening tables in **Insights** compare each score with what was to be
+expected: the Elo share for both ratings, shifted by how you usually do with
+that color in the games that match. "Clearly better" and "Clearly worse" need at
+least ten rated games and a difference outside a 90% range. An opening is only
+listed as strong or worth reviewing for its score when the ratings agree.
+
+## Leads, comebacks and king safety
+
+**Leads and comebacks** covers fully analyzed games in which either side was
+ahead by two pawns or more for two positions in a row. It shows how those games
+ended, in which phase leads slipped away or that they ended on the clock, and
+your comebacks. **King safety** compares games by when and where you castled,
+and shows how often pawn moves in front of your castled king, or moves with the
+king still in the center after move ten, were costly. Games under ten moves are
+left out of the castling results. **Open** shows an example on its board, and
+**Practice** plays on from there against Stockfish.
+
 ## Pawn structures
 
 In **Insights**, scroll to **Pawn structures** to see your results grouped
@@ -541,6 +560,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-games.mjs
     node scripts/check-phone.mjs
     node scripts/check-sessions.mjs
+    node scripts/check-course.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -612,6 +632,8 @@ export a backup before and import it after.
 | `src/core/clock-review.js` | Time-trouble traces, two-clock comparisons and opening clock costs. |
 | `src/ui/clock-chart.js`, `clock-chart-data.js` | Move chart, filters, selection and pre-move board preview. |
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
+| `src/core/game-course.js` | Leads, comebacks, castling and costly moves around the king. |
+| `src/core/adjusted.js` | Opening scores against what the ratings predict. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |

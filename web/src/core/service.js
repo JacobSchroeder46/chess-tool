@@ -9,6 +9,8 @@ import { checkGuess, insights, puzzlePage, puzzles, puzzleSelection } from "./co
 import { beginEndgameDrill, endgameReport, reviewEndgameDrill } from "./endgames.js";
 import { habitsReport } from "./habits.js";
 import { structureReport } from "./structures.js";
+import { courseReport } from "./game-course.js";
+import { adjustedOpenings } from "./adjusted.js";
 import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
@@ -152,6 +154,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
       insights: (profile, params) => insights(archive, profile, params),
       endgameReport: (profile, params) => endgameReport(archive, profile, params),
       structureReport: (profile, params) => structureReport(archive, profile, params),
+      courseReport: (profile, params) => courseReport(archive, profile, params),
+      adjustedOpenings: (profile, params) => adjustedOpenings(archive, profile, params),
       beginEndgameDrill: (profile, target) => beginEndgameDrill(archive, profile, target, practice),
       reviewEndgameDrill: async (profile, payload) => {
         const mine = ++endgameReviewRequest;

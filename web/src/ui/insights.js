@@ -4,6 +4,8 @@ import { $, capital, cells, el, focus, hint, percent, rateBar, resultBar, result
 import { renderTimeManagement } from "./clock.js";
 import { renderEndgamePacks } from "./endgames.js";
 import { renderStructures } from "./structures.js";
+import { renderKing, renderLeads } from "./game-course.js";
+import { judgeOpening } from "../core/adjusted.js";
 
 const ENDGAME_NAMES = {
   "K+P": "Pawn endgames", "R+P": "Rook endgames", opposite_colored_bishops: "Opposite-colored bishops",
@@ -13,8 +15,12 @@ const LISTED = 8; // openings to play and to avoid
 const number = (value) => (value === null ? "–" : String(Math.round(value)));
 
 /** showOpening({opening, color}) lists the games of an opening. */
-export function renderInsights(data, showOpening, recommend, clock = null, endgame = null, structure = null) {
-  const { summary: s, openings, phases, endgames } = data;
+export function renderInsights(data, showOpening, recommend, clock = null, endgame = null, structure = null, course = null, adjusted = null) {
+  const { summary: s, phases, endgames } = data;
+  const openings = data.openings.map((o) => {
+    const rated = adjusted?.openings[`${o.eco} ${o.color}`];
+    return { ...o, rated, ...judgeOpening(o, rated) };
+  });
   if (!s.games) return $("insights").replaceChildren(hint("No finished games match these filters."));
   const parts = [
     tiles({ Games: s.games.toLocaleString(), Score: percent(s.score), Analyzed: s.analyzed.toLocaleString(), "Average CPL": number(s.cpl) }),
@@ -37,10 +43,18 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
   shortcut("Openings", "insights-openings");
   shortcut("Quality", "insights-quality");
   shortcut("Endgames", "insights-endgames");
+  if (course) {
+    shortcut("Leads", "leads-title");
+    shortcut("King", "king-safety-title");
+  }
   if (structure) shortcut("Structures", "pawn-structures-title");
   if (clock) shortcut("Time", "time-management-title");
   parts.push(links, el("h2", { id: "insights-openings", textContent: "Opening choices" }));
   if (openings.length) parts.push(hint("Results describe whole games. Choose Suggest for book moves matched to your opening habits and checked by Stockfish."));
+  if (openings.some((o) => o.rated)) {
+    parts.push(hint("“For the ratings” compares your score with what both ratings and your usual results with that color suggest. Small differences are often chance, so only clear ones are marked."
+      + (adjusted.unrated ? ` ${adjusted.unrated.toLocaleString()} games without ratings are left out of it.` : "")));
+  }
   if (!data.judged_by_score) parts.push(hint("You're filtering by result, so openings are judged by CPL only."));
   const [play, avoid] = ["play", "avoid"].map((verdict) => openings.filter((o) => o.verdict === verdict).slice(0, LISTED));
   if (openings.length) parts.push(resultLegend());
@@ -74,13 +88,25 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
   } else {
     parts.push(hint("No indexed game that matches reached one of these endgames."));
   }
+  if (course) parts.push(renderLeads(course.data, course), renderKing(course.data, course));
   if (structure) parts.push(renderStructures(structure.data, structure));
   if (clock) parts.push(renderTimeManagement(clock.data, clock));
   $("insights").replaceChildren(...parts);
 }
 
+/** "+8" with the expected score, and a word when the difference is unlikely to be chance. */
+function versusRatings(rated) {
+  if (!rated) return "–";
+  const diff = Math.round(rated.diff), clear = { above: "Clearly better", below: "Clearly worse" }[rated.verdict];
+  const cell = el("div", { className: "versus", title: `${rated.games} rated games. Give or take ${Math.round(rated.margin)} points.` },
+    el("strong", { textContent: `${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${Math.abs(diff)}` }),
+    el("small", { textContent: clear ?? `expected ${Math.round(rated.expected)}%` }));
+  if (rated.verdict) cell.dataset.verdict = rated.verdict;
+  return cell;
+}
+
 function openingTable(openings, showOpening, recommend, withReasons = false) {
-  const headers = ["Opening", "Games", "Win / draw / loss %", "Opening CPL", "CPL"];
+  const headers = ["Opening", "Games", "Win / draw / loss %", "For the ratings", "Opening CPL", "CPL"];
   if (withReasons) headers.push("Why");
   return table(headers, openings.map((o) => {
     const open = el("button", { className: "open", textContent: `${o.eco} ${o.name}`, title: "Show these games" });
@@ -89,7 +115,7 @@ function openingTable(openings, showOpening, recommend, withReasons = false) {
     const suggest = el("button", { className: "suggest", textContent: "Suggest →", title: "Find book moves for this opening" });
     suggest.onclick = () => recommend(o);
     name.append(suggest);
-    const row = el("tr", {}, ...cells(name, o.games, resultBar(o), number(o.opening_cpl), number(o.cpl)));
+    const row = el("tr", {}, ...cells(name, o.games, resultBar(o), versusRatings(o.rated), number(o.opening_cpl), number(o.cpl)));
     if (withReasons) row.append(...cells(capital(o.reasons.join("; "))));
     return row;
   }));

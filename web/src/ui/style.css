@@ -783,7 +783,10 @@ header h1 img { padding: 2px; background: var(--accent); border-radius: 9px; }
 #recall-plan summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
 #recall-plan textarea { flex: 1 1 200px; min-width: 0; }
 #rep-surprise { width: 100%; margin: 4px 0 8px; }
-.progress-change { display: grid; }
+.progress-change, .versus { display: grid; }
+.versus small { color: var(--muted); font-size: 12px; }
+.versus[data-verdict=above] small { color: var(--accent); font-weight: 600; }
+.versus[data-verdict=below] small { color: var(--bad); font-weight: 600; }
 .progress-change small { color: var(--muted); font-size: 12px; }
 #daily-catchup { margin: 8px 0; padding: 9px 11px; border-left: 3px solid var(--accent); background: var(--selected); border-radius: 6px; font-size: 14px; }
 #daily-details h3 { margin: 14px 0 6px; font-size: 15px; }
