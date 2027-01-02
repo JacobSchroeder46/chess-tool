@@ -97,8 +97,8 @@ Frequent missing replies are suggested under the board. On phones that
 suggestion comes first and long lists are folded. Surprise
 drills ask for an answer to replies that have none saved, recall explains what
 a move does and keeps your plan, and a report compares games before and after
-practice. Insights compares opening scores with what the ratings predict. The
-move tables in Openings do not yet.
+practice. Insights and the move tables in Openings compare scores with what
+the ratings predict.
 
 Build on existing recall scheduling, opponent sampling and practice beyond
 the saved line. Add drills for surprises, repairing weaknesses and explaining

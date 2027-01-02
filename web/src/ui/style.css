@@ -959,6 +959,38 @@ main:not([data-view=games]) #start-book { display: none; }
 }
 #daily-prompt { white-space: pre-line; }
 
+/* Notices above the page: new games to analyze, and a copy that is due. */
+#backup-reminder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-left: 3px solid var(--warn); }
+#backup-reminder p { flex: 1 1 260px; }
+@media (max-width: 600px) {
+  header:has(#sync-analyze:not([hidden])) #sync-state { order: 1; flex: 1 1 0; align-self: center; }
+  #sync-analyze { order: 1; }
+}
+
+/* Where losses start: the label and its bar in one line to press. */
+#losses { margin-bottom: 18px; }
+#losses h2 { margin-top: 14px; }
+#losses > button { margin-top: 10px; }
+.loss-group > summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1fr); align-items: center; gap: 12px; margin: 0; min-height: var(--control); }
+.loss-group > summary::-webkit-details-marker { display: none; }
+.loss-group > summary > span::before { content: "▸ "; }
+.loss-group[open] > summary > span::before { content: "▾ "; }
+.loss-group .rate { grid-template-columns: 1fr 2.5em; align-items: center; color: var(--text); font-weight: 600; }
+.loss-group .rate > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.loss-group .rate-fill { background: var(--loss); }
+.loss-group .bar { gap: 6px; margin: 4px 0 8px; }
+.versus[data-verdict] .versus-opponents { color: var(--muted); font-weight: 400; }
+
+/* What mattered in the open game. */
+#game-moments { display: grid; gap: 8px; margin: 10px 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 14px; }
+#game-moments h2 { margin: 0; font-size: 15px; }
+#game-moments p { overflow-wrap: anywhere; }
+.moment-list { display: grid; margin: 0 -6px; }
+.moment-list button { display: grid; grid-template-columns: minmax(70px, auto) 1fr; gap: 0 10px; align-items: baseline; padding: 6px; border: 0; border-radius: 6px; background: none; font-weight: 400; text-align: left; white-space: normal; }
+.moment-list button:hover { background: var(--selected); }
+.moment-list strong { font-weight: 650; }
+.moment-list .turn { grid-column: 2; color: var(--warn); font-size: 13px; font-weight: 600; }
+
 /* Wide tables on a phone: a card for each row, instead of scrolling sideways. */
 @media (max-width: 600px) {
   .stats.cards, .stats.cards tbody { display: block; }

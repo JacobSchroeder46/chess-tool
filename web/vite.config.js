@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { SOURCE_REPO_URL } from "./src/config.js";
@@ -49,6 +50,22 @@ const publishEngine = {
   },
 };
 
+// What the site needs without a connection is everything it consists of. The
+// service worker gets the list once all files are written.
+const offline = {
+  name: "offline",
+  apply: "build",
+  writeBundle({ dir }) {
+    const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((file) => file.isFile())
+      .map((file) => relative(dir, join(file.parentPath, file.name)).replaceAll("\\", "/"))
+      .filter((name) => !["_headers", "sw.js", "index.html", "engine/Copying.txt"].includes(name)).sort();
+    const hash = createHash("sha256");
+    for (const name of [...files, "index.html"]) hash.update(name).update(readFileSync(join(dir, name)));
+    const code = readFileSync(join(here, "src/sw.js"), "utf8");
+    writeFileSync(join(dir, "sw.js"), code.replace("__VERSION__", JSON.stringify(hash.digest("hex").slice(0, 16))).replace("__FILES__", JSON.stringify(files)));
+  },
+};
+
 // The preview server sends what Cloudflare Pages will send for every file, so
 // that a mistake in _headers shows up before publishing.
 function headersForEveryFile() {
@@ -65,7 +82,7 @@ function headersForEveryFile() {
 
 export default defineConfig({
   base: "./", // works at the top of a domain and in a folder, as on GitHub Pages
-  plugins: [publishEngine],
+  plugins: [publishEngine, offline],
   define: { __ENGINE_PATH__: JSON.stringify(`engine/${version}/${ENGINE}.js`) },
   build: { target: "es2022", assetsInlineLimit: 0, modulePreload: { polyfill: false } },
   // The lazy opening book and advisor share chess code with the archive.

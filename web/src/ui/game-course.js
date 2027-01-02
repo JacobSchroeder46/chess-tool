@@ -1,5 +1,5 @@
 // Insights → Leads and comebacks, and King safety.
-import { capital, cells, el, focus, foldList, formatDate, guard, heading, hint, percent, resultBar, table } from "./dom.js";
+import { capital, cells, el, focus, foldList, formatDate, guard, heading, hint, percent, rateBar, resultBar, table } from "./dom.js";
 
 const plural = (n, word) => `${n.toLocaleString()} ${n === 1 ? word : word + "s"}`;
 const pawns = (cp) => (Math.abs(cp) >= 1000 ? `${cp < 0 ? "−" : "+"}10 or more` : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(1)}`);
@@ -21,19 +21,68 @@ function resultTable(first, rows) {
   return grid;
 }
 
+const exampleRow = (item, text, { openPosition, practicePosition }) => el("div", { className: "structure-example" },
+  el("div", { className: "structure-example-info" }, el("strong", { textContent: `${formatDate(item.date)} vs ${item.opponent}` }), el("span", { className: "hint", textContent: text })),
+  el("div", { className: "structure-example-actions" }, el("button", { type: "button", textContent: "Open", onclick: guard(() => openPosition(item)) }),
+    el("button", { type: "button", textContent: "Play on", title: "Play on from here against Stockfish", onclick: guard(() => practicePosition(item)) })));
+
 /** Example positions, each to open on its board or to play on from. */
-function examples(key, title, items, describe, { openPosition, practicePosition }) {
+function examples(key, title, items, describe, act) {
   if (!items.length) return [];
   const list = el("div", { className: "structure-examples" });
-  const rows = items.map((item) => el("div", { className: "structure-example" },
-    el("div", { className: "structure-example-info" }, el("strong", { textContent: `${formatDate(item.date)} vs ${item.opponent}` }), el("span", { className: "hint", textContent: describe(item) })),
-    el("div", { className: "structure-example-actions" }, el("button", { type: "button", textContent: "Open", onclick: guard(() => openPosition(item)) }),
-      el("button", { type: "button", className: "primary", textContent: "Practice", title: "Play on from here against Stockfish", onclick: guard(() => practicePosition(item)) }))));
+  const rows = items.map((item) => exampleRow(item, describe(item), act));
   folds[key] ??= { open: false };
   const box = el("details", { className: "structure-card" }, el("summary", { textContent: title }), list, foldList(list, rows, 4, "positions", folds[key]));
   box.dataset.course = key;
   return [box];
 }
+
+const PLACES = {
+  opening: ["In the opening", "opening", ["Openings report", "insights-openings"]], middlegame: ["In the middlegame", "middlegame", null],
+  endgame: ["In the endgame", "endgame", ["Endgame report", "insights-endgames"]],
+  clock: ["On the clock", null, ["Time report", "time-management-title"]], other: ["Without falling behind for good", null, null],
+};
+const ROUND = 5; // positions to practice in one go
+
+/** Insights opens with this: one group for every lost game, by where it was still a game for the last time. */
+export function renderLosses({ losses }, act) {
+  const box = section("losses", "Where your losses start");
+  if (!losses.lost) { box.append(hint("No lost games match these filters.")); return box; }
+  if (!losses.analyzed) {
+    box.append(hint(`Analyze your ${plural(losses.lost, "lost game")} to see where they slip away, and practice those positions.`),
+      el("button", { type: "button", className: "primary", textContent: "Analyze games", onclick: () => act.analyze() }));
+    return box;
+  }
+  const most = losses.groups.toSorted((a, b) => b.games - a.games), [top, next] = most, single = losses.groups.reduce((sum, group) => sum + group.single, 0);
+  const named = PLACES[top.where][1], share = `${top.games} of ${losses.analyzed}`;
+  // A few games or a tie say little about a habit.
+  if (losses.analyzed >= 5 && named && top.games > (next?.games ?? 0)) box.append(focus(`Most often in the ${named}: ${share} lost games.`));
+  box.append(hint(`From ${plural(losses.analyzed, "analyzed lost game")}${losses.lost > losses.analyzed ? `, ${losses.lost - losses.analyzed} more wait for analysis` : ""}. `
+    + (single ? `In ${single} of them, a single move gave it away.` : "None was given away by a single move.")));
+  for (const group of losses.groups) {
+    const [label, , report] = PLACES[group.where], bar = rateBar(group.games, losses.analyzed, `${group.games}`);
+    const head = el("summary", {}, el("span", { textContent: label }), bar);
+    const ready = group.examples.filter((item) => item.playable).slice(0, ROUND), tools = el("div", { className: "bar" });
+    if (ready.length) {
+      tools.append(el("button", { type: "button", className: "primary", textContent: ready.length === 1 ? "Practice this position" : `Practice the newest ${ready.length}`,
+        onclick: guard(() => act.replay(ready.map(({ gameId, revision, key, ply }) => ({ gameId, revision, key, ply })))) }));
+    }
+    if (report) tools.append(el("button", { type: "button", textContent: `${report[0]} ↓`, onclick: () => act.goTo(report[1]) }));
+    const list = el("div", { className: "structure-examples" }), rows = group.examples.map((item) => exampleRow(item, describeLoss(item), act));
+    folds[`loss-${group.where}`] ??= { open: false };
+    const card = el("details", { className: "structure-card loss-group" }, head, tools);
+    if (rows.length) card.append(list, foldList(list, rows, 4, "positions", folds[`loss-${group.where}`]));
+    else if (group.where === "clock") card.append(hint("You lost these on time while still in the game."));
+    else card.append(hint("You were still in the game when it ended, for example by resigning or leaving."));
+    card.dataset.course = group.where;
+    box.append(card);
+  }
+  box.append(el("details", { className: "structure-method" }, el("summary", { textContent: "How this is counted" }),
+    hint("Every analyzed loss counts once. We look for the last position where your winning chances were at least 40%, and then for your most costly move on the way down. The phase is that of the move."),
+    hint("A single move gave it away if it cost at least 15 points of winning chances, as much as a blunder. Your opponent’s good play and the clock can matter too.")));
+  return box;
+}
+const describeLoss = ({ number, from, to, single }) => `Move ${number} · winning chances ${from}%\u00a0→\u00a0${to}%${single ? "" : " · little by little"}`;
 
 export function renderLeads({ judged, leads }, act) {
   const box = section("leads", "Leads and comebacks");

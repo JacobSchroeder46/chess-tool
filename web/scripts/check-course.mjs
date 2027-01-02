@@ -93,7 +93,7 @@ try {
   await wait("#king-safety tr", "Pawn moves in front of your castled king");
   await shot("king");
   await tap("#king-safety [data-course=shield] > summary");
-  await tap("#king-safety [data-course=shield] .structure-example-actions .primary");
+  await tap("#king-safety [data-course=shield] .structure-example-actions button:last-child");
   await get("#practice-setup").waitFor();
   await page.evaluate(() => history.back());
   await get("#king-safety").waitFor();

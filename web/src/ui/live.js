@@ -8,7 +8,7 @@ export function setupLive(parts) {
   const narrow = matchMedia("(max-width: 600px)");
   const placeLines = () => {
     // On a phone the moves and the next action come right under the board.
-    const panel = ["promotion", "switcher", "moves", "game-book", "board-tools"].map($), run = [$("analyse"), $("analysis-state")];
+    const panel = ["promotion", "switcher", "moves", "game-book", "board-tools"].map($), run = [$("analyse"), $("analysis-state"), $("game-moments")];
     if (narrow.matches) $("graph").before($("line"), $("top-lines"), ...run, ...panel);
     else {
       $("study-continuations").before($("line"), $("top-lines"));

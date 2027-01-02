@@ -6,6 +6,7 @@
 
 import { INITIAL_FEN } from "chessops/fen";
 import { groupBy, judgesByScore, orderBy, results } from "./coaching.js";
+import { againstRatings } from "./adjusted.js";
 import { cleanFilters, opponentOf, ratings } from "./filters.js";
 import { legalMoves } from "./legal.js";
 import { replay } from "./pgn.js";
@@ -53,7 +54,7 @@ function describe(places) {
 }
 
 /** The moves that lead to these places from the position in the FEN, most played first. */
-function movesTo(places, fen) {
+function movesTo(places, fen, compare = null) {
   const legal = new Map(legalMoves(fen).map((move) => [parsePosition(move.fen), move]));
   const [, turn, , , , number] = fen.split(" ");
   return groupBy(places, ({ line, ply }) => line.zobrist[ply]).map((group) => {
@@ -61,6 +62,7 @@ function movesTo(places, fen) {
     return {
       san, from, to, fen: after, number: Number(number) || 1, color: turn === "w" ? "white" : "black",
       share: tenth((100 * group.length) / places.length), ...describe(group),
+      ...(compare ? { rated: compare(group.map(({ line }) => line.game)) } : {}),
     };
   }).sort(orderBy((move) => [-move.games, move.san]));
 }
@@ -70,8 +72,8 @@ function movesTo(places, fen) {
 /** What was played in a position (FEN; without one, the starting position). */
 export async function openingTree(archive, profile, params, color, fen = INITIAL_FEN) {
   const hash = parsePosition(fen);
-  const reached = [], next = [];
-  for (const line of await loadLines(archive, profile, params, color)) {
+  const reached = [], next = [], lines = await loadLines(archive, profile, params, color), judged = judgesByScore(cleanFilters(params));
+  for (const line of lines) {
     const seen = new Set(); // a game that repeats the position counts once for each different move
     for (let ply = line.zobrist.indexOf(hash); ply >= 0; ply = line.zobrist.indexOf(hash, ply + 1)) {
       if (!seen.size) reached.push({ line, ply });
@@ -82,7 +84,8 @@ export async function openingTree(archive, profile, params, color, fen = INITIAL
   }
   return {
     fen, own_turn: (fen.split(" ")[1] === "w" ? "white" : "black") === color, ...describe(reached),
-    moves: next.length ? movesTo(next, fen) : [], judged_by_score: judgesByScore(cleanFilters(params)),
+    // Next to the player's usual results with this color, so the moves can be told apart.
+    moves: next.length ? movesTo(next, fen, judged ? againstRatings(lines.map(({ game }) => game)) : null) : [], judged_by_score: judged,
   };
 }
 

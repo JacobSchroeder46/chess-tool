@@ -12,6 +12,32 @@ export const expectedScore = (own, theirs) => 1 / (1 + 10 ** ((theirs - own) / 4
 
 const mean = (values) => values.reduce((total, value) => total + value, 0) / values.length;
 
+/** The games with both ratings and a result: [{game, points, expected}]. */
+const ratedGames = (games) => games.flatMap((game) => {
+  const { own, theirs } = ratings(game);
+  return own && theirs && game.result ? [{ game, points: POINTS[game.result], expected: expectedScore(own, theirs) }] : [];
+});
+
+/**
+ * A function that says how a group of games went next to what the ratings and the
+ * player's usual results in all of these games suggest, in percent, or null.
+ */
+export function againstRatings(games) {
+  const rated = ratedGames(games);
+  if (!rated.length) return () => null;
+  const usual = mean(rated.map(({ points, expected }) => points - expected));
+  const spread = Math.sqrt(mean(rated.map(({ points, expected }) => (points - expected - usual) ** 2)));
+  return (group) => {
+    const some = ratedGames(group);
+    if (!some.length) return null;
+    const score = mean(some.map(({ points }) => points)), expected = mean(some.map((game) => game.expected)) + usual;
+    const diff = score - expected, margin = (1.645 * spread) / Math.sqrt(some.length);
+    return { games: some.length, score: tenth(100 * score), expected: tenth(100 * Math.min(1, Math.max(0, expected))),
+      diff: tenth(100 * diff), margin: tenth(100 * margin),
+      verdict: some.length < MIN_RATED || Math.abs(diff) <= margin ? null : diff > 0 ? "above" : "below" };
+  };
+}
+
 /**
  * "ECO color" -> {games, score, expected, diff, margin, verdict}, in percent. The
  * expectation is shifted by how the player usually does with that color, which
@@ -24,25 +50,11 @@ export async function adjustedOpenings(archive, profile, params) {
   let unrated = 0;
   const games = (await archive.find(profile, params)).filter((game) => game.color && game.result && game.eco);
   for (const color of ["white", "black"]) {
-    const rated = [];
-    for (const game of games) {
-      if (game.color !== color) continue;
-      const { own, theirs } = ratings(game);
-      if (!own || !theirs) { unrated++; continue; }
-      rated.push({ eco: game.eco, points: POINTS[game.result], expected: expectedScore(own, theirs) });
-    }
-    if (!rated.length) continue;
-    const usual = mean(rated.map(({ points, expected }) => points - expected));
-    const spread = Math.sqrt(mean(rated.map(({ points, expected }) => (points - expected - usual) ** 2)));
-    const groups = new Map();
+    const own = games.filter((game) => game.color === color), rated = ratedGames(own).map(({ game }) => game);
+    unrated += own.length - rated.length;
+    const compare = againstRatings(rated), groups = new Map();
     for (const game of rated) groups.set(game.eco, [...(groups.get(game.eco) ?? []), game]);
-    for (const [eco, group] of groups) {
-      const score = mean(group.map(({ points }) => points)), expected = mean(group.map((game) => game.expected)) + usual;
-      const diff = score - expected, margin = (1.645 * spread) / Math.sqrt(group.length);
-      openings[`${eco} ${color}`] = { games: group.length, score: tenth(100 * score), expected: tenth(100 * Math.min(1, Math.max(0, expected))),
-        diff: tenth(100 * diff), margin: tenth(100 * margin),
-        verdict: group.length < MIN_RATED || Math.abs(diff) <= margin ? null : diff > 0 ? "above" : "below" };
-    }
+    for (const [eco, group] of groups) openings[`${eco} ${color}`] = compare(group);
   }
   return { openings, unrated, judged: true };
 }

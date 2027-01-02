@@ -214,6 +214,7 @@ async function check(page) {
   await wait("#blind-feedback", "Analysis used");
   assert.equal(await get("#scrub").inputValue(), "2");
   await click("#blind-close");
+  await page.waitForFunction(() => !history.state?.covers); // the page takes its step back first
   await page.reload();
   await click("#show-backup");
   await get("#profile-counts dd").first().waitFor();
@@ -312,6 +313,7 @@ async function check(page) {
   }
   await click("#daily-next");
   await wait("#daily-mix", "Daily goal reached");
+  await page.waitForFunction(() => !history.state?.covers);
   await page.reload();
   await click("#tab-review");
   await wait("#daily-count", "5 of 5 positions");

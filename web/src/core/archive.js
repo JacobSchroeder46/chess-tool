@@ -425,7 +425,8 @@ export class Archive {
   }
 
   /**
-   * game id -> {lead, king}: leads and comebacks, castling and moves around the king.
+   * game id -> {lead, king, turn}: leads and comebacks, castling and moves around the king,
+   * and where a lost game was lost.
    */
   course(profile) {
     return this.compute("course", profile, (game) => Boolean(game.color && game.index_version && !game.skipped), summarizeCourse);

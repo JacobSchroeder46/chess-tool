@@ -233,7 +233,10 @@ that report as it was left. `src/ui/back.js` keeps one history entry for each.
 
 Opening the site, or returning to it after half an hour, also gets new games.
 It only asks sites that have worked for the profile before. The switch is under
-**Add games**. On phones, tables with more than four columns become cards.
+**Add games**. When new games arrive, one tap analyzes them, newest first and at
+most 20 at a time. **Analyze new games right away** does it without asking. The
+screen stays on while a batch runs, where the browser allows it, because a phone
+that locks stops the engine. On phones, tables with more than four columns become cards.
 
 Every button, menu and field takes its height from `--control` in
 `src/ui/style.css`. Don't give a feature its own button size.
@@ -441,6 +444,24 @@ classification uses piece count only and does not prove an exact tablebase
 result. Endgame practice stays separate from first-try puzzle and opening
 recall scores, while recording exposure consistently with other drills.
 
+## Your mistakes in one game
+
+Under the board of an analyzed game, **moments to learn from** lists your
+mistakes, blunders, missed mates and missed wins in order, with what each one
+changed: from better to even, for example. It says how many of your moves were
+fine, and in a lost game marks where it turned. Tap a move for the board before
+it. **Find the better moves** shows the positions one by one to try again.
+These tries are not scored and leave the puzzle schedule alone.
+
+## Where your losses start
+
+Insights opens with this. Each analyzed loss counts once, in the phase where it
+got away: after the last position where your winning chances were at least 40%,
+at your most costly move on the way down to 25%. A single move gave it away if
+it cost at least 15 points. Losses without such a move are listed as lost on the
+clock or as ended while still in the game. Each group opens on its positions, to
+practice without a score, to open in the game or to play on.
+
 ## Openings for the ratings
 
 The opening tables in **Insights** compare each score with what was to be
@@ -492,6 +513,19 @@ archive. Expand **Game-by-game session fatigue & quality** to see Games 1
 through 7+ with analysis coverage and CPL, optionally isolated to a single
 consistent time control. Daily games are excluded from sessions and local-hour
 slots.
+
+## On the home screen and offline
+
+The site can be installed from the browser's menu or with **Install app** under
+**☰**, where the browser offers it. After the first visit it also opens without a
+connection, with the boards, the opening book and Stockfish. Only getting new
+games needs one. Online, the page always comes from the network, so an update
+shows on the next visit. `src/sw.js` keeps the copy and the build fills in its
+list of files. On an iPhone or iPad the installed app has its own storage and
+starts empty: save a full backup in Safari and restore it in the app.
+
+A week after the first games, and a month after the last full backup, a notice
+offers to save a copy. **Later** puts it off for two weeks.
 
 ## Keeping a profile
 
@@ -561,6 +595,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-phone.mjs
     node scripts/check-sessions.mjs
     node scripts/check-course.mjs
+    node scripts/check-moments.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -634,6 +669,9 @@ export a backup before and import it after.
 | `src/core/endgames.js` | Endgame conversion packs, sparring setup and explanations. |
 | `src/core/game-course.js` | Leads, comebacks, castling and costly moves around the king. |
 | `src/core/adjusted.js` | Opening scores against what the ratings predict. |
+| `src/core/moments.js`, `turning.js` | The moments that mattered in a game, and where losses start. |
+| `src/core/reminder.js` | When a backup is due. |
+| `src/sw.js`, `src/ui/install.js` | The copy for use without a connection, and installing the site. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |

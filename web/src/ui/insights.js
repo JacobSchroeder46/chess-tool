@@ -4,14 +4,22 @@ import { $, capital, cells, el, focus, hint, percent, rateBar, resultBar, result
 import { renderTimeManagement } from "./clock.js";
 import { renderEndgamePacks } from "./endgames.js";
 import { renderStructures } from "./structures.js";
-import { renderKing, renderLeads } from "./game-course.js";
+import { renderKing, renderLeads, renderLosses } from "./game-course.js";
 import { judgeOpening } from "../core/adjusted.js";
+import { versusRatings } from "./versus.js";
 
 const ENDGAME_NAMES = {
   "K+P": "Pawn endgames", "R+P": "Rook endgames", opposite_colored_bishops: "Opposite-colored bishops",
   tablebase_le_7: "Other, 7 pieces or fewer",
 };
 const LISTED = 8; // openings to play and to avoid
+function scrollToReport(id) {
+  const target = $(id);
+  if (!target) return;
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "start" });
+}
 const number = (value) => (value === null ? "–" : String(Math.round(value)));
 
 /** showOpening({opening, color}) lists the games of an opening. */
@@ -31,14 +39,10 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
       + "Use Analyze games to add more."));
   }
 
+  if (course) parts.push(renderLosses(course.data, { ...course, goTo: scrollToReport }));
   const links = el("nav", { className: "insights-links", ariaLabel: "Jump to report" });
   function shortcut(label, id) {
-    links.append(el("button", { type: "button", textContent: label, onclick: () => {
-      const target = $(id);
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start" });
-    } }));
+    links.append(el("button", { type: "button", textContent: label, onclick: () => scrollToReport(id) }));
   }
   shortcut("Openings", "insights-openings");
   shortcut("Quality", "insights-quality");
@@ -92,17 +96,6 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
   if (structure) parts.push(renderStructures(structure.data, structure));
   if (clock) parts.push(renderTimeManagement(clock.data, clock));
   $("insights").replaceChildren(...parts);
-}
-
-/** "+8" with the expected score, and a word when the difference is unlikely to be chance. */
-function versusRatings(rated) {
-  if (!rated) return "–";
-  const diff = Math.round(rated.diff), clear = { above: "Clearly better", below: "Clearly worse" }[rated.verdict];
-  const cell = el("div", { className: "versus", title: `${rated.games} rated games. Give or take ${Math.round(rated.margin)} points.` },
-    el("strong", { textContent: `${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${Math.abs(diff)}` }),
-    el("small", { textContent: clear ?? `expected ${Math.round(rated.expected)}%` }));
-  if (rated.verdict) cell.dataset.verdict = rated.verdict;
-  return cell;
 }
 
 function openingTable(openings, showOpening, recommend, withReasons = false) {

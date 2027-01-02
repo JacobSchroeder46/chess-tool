@@ -10,8 +10,10 @@ import { $, SITES, capital, el, formatClock, formatDate, guard, showError } from
 import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { setupClockDrill } from "./clock.js";
 import { setupEndgameDrill } from "./endgames.js";
+import { setupInstall } from "./install.js";
 import { renderInsights } from "./insights.js";
 import { renderLive, setupLive, stopLive } from "./live.js";
+import { renderMoments } from "./moments.js";
 import { initStudy, study } from "./study.js";
 import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
@@ -20,6 +22,7 @@ import { offerSave, setupPlanSaver } from "./save-plan.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
 import { assistPuzzle, guessMove, loadCoverage, loadPuzzles, resetPuzzles, setUpPuzzles } from "./puzzles.js";
+import { backupDue } from "../core/reminder.js";
 import { neighbor, shortcutFor } from "./shortcuts.js";
 import { renderTrends } from "./trends.js";
 
@@ -107,8 +110,10 @@ async function openProfile(key) {
   resetPuzzles();
   renderSync(null);
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
+  offerAnalysis(0);
   pollSync(key).then(autoSync).catch(console.error);
   pollBatch(key);
+  remindBackup(key).catch(console.error);
 }
 
 // --- Sync ------------------------------------------------------------------
@@ -161,9 +166,10 @@ async function pollSync(key, refresh = false, quiet = false) {
     renderSync(job, quiet);
     if (job.state !== "running" && job.state !== "indexing") {
       // Leave an open report alone: it is up to date the next time it is opened.
-      if (quiet) { if (job.index?.new || job.index?.changed) await Promise.all([loadFacets(), loadGames()]).catch(showError); return job; }
-      if (refresh) await Promise.all([loadFacets(), loadView()]).catch(showError);
-      return;
+      if (quiet) { if (job.index?.new || job.index?.changed) await Promise.all([loadFacets(), loadGames()]).catch(showError); }
+      else if (refresh) await Promise.all([loadFacets(), loadView()]).catch(showError);
+      if ((refresh || quiet) && mine === syncPoll) offerAnalysis(job.index?.new ?? 0);
+      return job;
     }
     refresh = true;
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -176,6 +182,48 @@ async function startSync(method, ...args) {
   // Very short syncs may be over before the first poll, so always refresh.
   await pollSync(key, true);
 }
+
+// New games say nothing about mistakes until they are analyzed, so that is one tap away.
+const NEWEST = 20; // at a time: a phone takes a minute or so for each
+let fresh = 0;
+function offerAnalysis(added) {
+  fresh = added ? fresh + added : 0;
+  const n = Math.min(fresh, NEWEST), button = $("sync-analyze");
+  button.hidden = !n || batchRunning;
+  button.textContent = fresh > NEWEST ? `Analyze the newest ${NEWEST}` : n === 1 ? "Analyze it" : `Analyze all ${n}`;
+  if (n && !batchRunning && localStorage.getItem("auto-analyze") === "on") button.click();
+}
+$("sync-analyze").addEventListener("click", guard(async () => {
+  const n = Math.min(fresh, NEWEST), key = profile, { value, defaultValue } = $("batch-form").elements.depth;
+  if (!n) return;
+  offerAnalysis(0);
+  renderBatch(await core("analyzeBatch", key, {}, n, value || defaultValue || 14, true));
+  pollBatch(key).catch(showError);
+}));
+
+/** Progress lives in this browser only. Ask for a copy when the last one is old, and never twice in two weeks. */
+async function remindBackup(key) {
+  const time = (name) => { const value = localStorage.getItem(`${name}-${key}`); return value ? Date.parse(value) : null; };
+  $("backup-reminder").hidden = true;
+  if (!facets.games) return;
+  if (!time("backup-since")) localStorage.setItem("backup-since-" + key, new Date().toISOString());
+  const due = backupDue({ full: time("last-full"), since: time("backup-since"), later: time("backup-later") });
+  if (!due) return;
+  const counts = await core("profileSummary", key);
+  if (key !== profile || !["puzzles", "positions", "practice", "repertoire", "analyzed"].some((name) => counts[name])) return;
+  $("backup-reminder-text").textContent = due.never ? "Your progress is kept in this browser only. Save a copy, so that you can’t lose it."
+    : `Your last full backup is ${due.days} days old. Save a fresh copy, so that you can’t lose your progress.`;
+  $("backup-reminder").hidden = false;
+}
+$("reminder-later").addEventListener("click", () => {
+  localStorage.setItem("backup-later-" + profile, new Date().toISOString());
+  $("backup-reminder").hidden = true;
+});
+$("reminder-save").addEventListener("click", guard(async () => {
+  if ($("backup-form").hidden) $("show-backup").click();
+  await downloadBackup(true)();
+  $("backup-result").scrollIntoView({ block: "center" });
+}));
 
 const AUTO_EVERY = 30 * 60_000;
 /** Get new games from the sites this profile has used before, at most every half hour. */
@@ -484,6 +532,7 @@ async function openGame(id, startPly = 0) {
   setUpPlayback();
   renderMoves();
   drawGraph();
+  showMoments();
   show(startPly);
   pollAnalysis(id);
 }
@@ -509,6 +558,11 @@ function showOnBoard(data) {
   if ($("show-book").disabled || game.puzzle) selectPanel("moves");
   gameScreen();
 }
+
+const showMoments = () => renderMoments($("game-moments"), game, {
+  jump(to) { jump(to); $("board").scrollIntoView({ block: "nearest" }); },
+  replay: (tasks) => { stopPlaying(); return daily.replay(tasks, "Your mistakes"); },
+});
 
 const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
 const moveGrade = (index) => game.analysis?.evals[index]?.tags[0];
@@ -928,6 +982,7 @@ function renderAnalysis({ job, analysis }) {
     game.analysis = analysis;
     renderMoves();
     drawGraph();
+    showMoments();
     markCurrentMove();
     renderEval();
     study.position();
@@ -1106,6 +1161,13 @@ async function loadInsights() {
       await openGame(item.gameId, item.ply);
       if (game?.id === item.gameId && !$("practice-show").disabled) showSetup(true);
     },
+    replay: (tasks) => { stopPlaying(); return daily.replay(tasks, "Where it was lost"); },
+    analyze: guard(async () => {
+      const { value, defaultValue } = $("batch-form").elements.depth;
+      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, true));
+      pollBatch(key).catch(showError);
+      $("batch").scrollIntoView({ block: "center" });
+    }),
   };
   renderInsights(data, showGames, recommend, {
     data: clockData,
@@ -1316,12 +1378,29 @@ async function pollBatch(key) {
   }
 }
 
+// A phone that locks itself stops the engine, so keep the screen on while it works.
+let awake = null, refused = false;
+async function keepAwake(on) {
+  if (!on) { const lock = awake; awake = null; return lock?.release?.(); }
+  if (awake || refused || document.hidden || !navigator.wakeLock) return;
+  awake = {}; // on its way
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (!awake) return lock.release();
+    awake = lock;
+    lock.addEventListener("release", () => { if (awake === lock) awake = null; });
+  } catch { awake = null; refused = true; } // low battery, or not allowed: ask again on the next visit
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refused = false; keepAwake(batchRunning); } });
+
 let batchRunning = false;
 function renderBatch({ batch, default_depth: depth }) {
   for (const input of [$("batch-form").elements.depth, $("analyse-depth")]) {
     if (!input.value) input.value = depth;
   }
   const running = batchRunning = batch?.state === "running";
+  keepAwake(running).catch(console.error);
+  $("sync-analyze").hidden = running || !fresh;
   $("puzzle-analyse").disabled = running;
   $("puzzle-batch-note").hidden = !running;
   $("show-batch").disabled = running;
@@ -1372,8 +1451,11 @@ $("batch-cancel").addEventListener("click", guard(async () => {
 
 describeView();
 setupBack();
+setupInstall();
 $("auto-sync").checked = localStorage.getItem("auto-sync") !== "off";
 $("auto-sync").addEventListener("change", () => localStorage.setItem("auto-sync", $("auto-sync").checked ? "on" : "off"));
+$("auto-analyze").checked = localStorage.getItem("auto-analyze") === "on";
+$("auto-analyze").addEventListener("change", () => localStorage.setItem("auto-analyze", $("auto-analyze").checked ? "on" : "off"));
 $("back-games").addEventListener("click", guard(() => backToList()));
 $("game-newer").addEventListener("click", () => goToNeighbor(-1));
 $("game-older").addEventListener("click", () => goToNeighbor(1));
@@ -1515,7 +1597,7 @@ function downloadBackup(full) {
     const kind = full ? "full_backup" : "user_data";
     saveFile(data.blob, `${data.username}_${kind}_${today()}.json`);
     localStorage.setItem("last-export-" + key, data.exported_at);
-    if (full) localStorage.setItem("last-full-" + key, data.exported_at);
+    if (full) { localStorage.setItem("last-full-" + key, data.exported_at); $("backup-reminder").hidden = true; }
     $("backup-result").textContent = (full ? "Full backup" : "Progress export") + " requested. Check your downloads before clearing any data.";
     await refreshSummary();
   });

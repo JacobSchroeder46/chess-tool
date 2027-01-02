@@ -9,6 +9,7 @@ import { setupPositions } from "./opening-positions.js";
 import { setupHealth } from "./repertoire-health.js";
 import { setupRepertoire } from "./repertoire.js";
 import { renderBuilder } from "./builder.js";
+import { versusRatings } from "./versus.js";
 import { legalMoves } from "../core/legal.js";
 import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
@@ -324,11 +325,11 @@ function renderTree() {
   const rows = tree.moves.map((move) => {
     const button = el("button", { type: "button", className: "open move", textContent: numbered(move, true) });
     const row = el("tr", { className: "link" }, ...cells(button, `${move.games.toLocaleString()} (${percent(move.share)})`, resultBar(move),
-      percent(move.score), move.opponent_rating ?? "–", pawns(move.eval_cp), cpl(move.cpl)));
+      percent(move.score), move.rated ? versusRatings(move.rated, move.opponent_rating) : move.opponent_rating ? `vs ${move.opponent_rating}` : "–", pawns(move.eval_cp), cpl(move.cpl)));
     row.addEventListener("click", guard(() => play(choices.find((m) => m.san === move.san))));
     return row;
   });
-  const headers = ["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"];
+  const headers = ["Move", "Games", "Win / draw / loss %", "Score", "For the ratings", "Eval", "CPL"];
   const grid = table(headers, []);
   labelCells(headers, rows);
   $("tree-moves").replaceChildren(grid, foldList(grid.querySelector("tbody"), rows, 5, "moves", folds.games), resultLegend());

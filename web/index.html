@@ -6,6 +6,11 @@
 <title>Chess archive</title>
 <meta name="description" content="Your Chess.com and Lichess games, searchable and analyzed in your own browser.">
 <link rel="icon" href="./piece/wN.svg">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Chess archive">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#252927" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="./src/ui/style.css">
 </head>
 <body>
@@ -14,6 +19,7 @@
   <label id="profile-picker" hidden><span>Profile</span> <select id="profile" aria-label="Profile"></select></label>
   <button id="sync" class="primary" hidden>Get new games</button>
   <span id="sync-state" class="status" role="status"></span>
+  <button id="sync-analyze" hidden></button>
   <span class="spacer"></span>
   <button id="show-shortcuts" title="Help (?)">Help</button>
   <button id="show-menu" aria-label="More" aria-expanded="false" aria-controls="header-menu" hidden>☰</button>
@@ -21,6 +27,7 @@
     <button id="show-import" title="Add games from Lichess or a PGN file" aria-expanded="false" aria-controls="import-panel" hidden>Add games</button>
     <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
     <button id="show-new" aria-expanded="false" aria-controls="new-form" hidden>New profile</button>
+    <button id="install" hidden>Install app</button>
   </div>
 </header>
 
@@ -44,6 +51,7 @@
   </form>
   <p class="hint">Adds this player's games to the profile. Games that are already here aren't added twice.</p>
   <label class="inline"><input id="auto-sync" type="checkbox" checked> Get new games when I open the site, from the sites I have used here</label>
+  <label class="inline"><input id="auto-analyze" type="checkbox"> Analyze new games right away. This uses more battery.</label>
 </div>
 
 <form id="backup-form" class="panel" hidden>
@@ -76,6 +84,11 @@
 </form>
 
 <p id="message" class="panel error" role="alert" hidden></p>
+
+<div id="backup-reminder" class="panel" role="status" hidden>
+  <p id="backup-reminder-text"></p>
+  <div class="bar"><button id="reminder-save" class="primary">Save a copy</button><button id="reminder-later">Later</button></div>
+</div>
 
 <details id="sync-panel" class="panel" hidden>
   <summary>Sync log</summary>
@@ -377,7 +390,7 @@
           <p id="tree-about" role="status"></p>
           <h2 id="tree-turn"></h2>
           <div id="tree-moves"></div>
-          <p class="hint">Transpositions count together. Eval shows White's average in pawns. CPL shows the average centipawn loss in your analyzed games.</p>
+          <p class="hint">Transpositions count together. “For the ratings” compares your score with what both ratings and your usual results with this color suggest. Small differences are often chance, so only clear ones are marked. Eval shows White's average in pawns. CPL shows the average centipawn loss in your analyzed games.</p>
           </div>
         </div>
       </div>
@@ -614,6 +627,7 @@
           <p id="position-eval" class="hint full-game"></p>
           <button class="primary full-game" id="analyse" title="Queue Stockfish for this game (A)">Analyze game</button>
           <span id="analysis-state" class="hint full-game" role="status"></span>
+          <section id="game-moments" class="full-game" aria-labelledby="moments-title" hidden></section>
         </div>
       </div>
       <details id="game-notes" class="options full-game"><summary>Game notes and tags</summary>
@@ -840,15 +854,19 @@
 <dialog id="shortcuts" aria-labelledby="shortcuts-title">
   <form method="dialog" class="bar"><h2 id="shortcuts-title">Help</h2><span class="spacer"></span><button>Close</button></form>
   <dl class="help-list">
-    <dt>Games</dt><dd>Open one to replay it. <b>Analyze game</b> finds the mistakes.</dd>
+    <dt>Games</dt><dd>Open one to replay it. <b>Analyze game</b> finds the mistakes, and you can try them again.</dd>
     <dt>Openings</dt><dd>See what you play, and save the moves you want to remember.</dd>
     <dt>Puzzles</dt><dd>Positions from your own analyzed games where you missed something.</dd>
     <dt>Train</dt><dd>A short daily mix of whatever needs practice, by time or by number, plus positions you saved.</dd>
-    <dt>Insights</dt><dd>Which openings, phases and time habits cost you most.</dd>
+    <dt>Insights</dt><dd>Where your losses start, and which openings, phases and time habits cost you most.</dd>
     <dt>Trends</dt><dd>How your results change by session, day and month.</dd>
   </dl>
   <h3>Every board</h3>
   <p>Tap a piece, then a square, to try a move. <b>Explore</b> opens a free board where nothing is scored. <b>Reset</b> goes back to where you started.</p>
+  <h3>On your home screen</h3>
+  <p id="install-help">Add the site to your home screen to open it like an app. In Chrome, open the browser’s menu and choose <b>Add to Home screen</b>.</p>
+  <p id="install-apple" hidden>On an iPhone or iPad, tap <b>Share</b>, then <b>Add to Home Screen</b>. The app there keeps its own data and starts empty, so save a full <b>Backup</b> here first and restore it in the app.</p>
+  <p id="offline-state" class="hint" role="status"></p>
   <h3>Your data</h3>
   <p>Games and progress are kept in this browser only. Clearing its data removes them, so save a <b>Backup</b> now and then. A backup also moves everything to another device. New games are fetched when you open the site. Turn that off under <b>Add games</b>.</p>
   <div id="keyboard-help">

@@ -21,7 +21,7 @@ let browser, page, asked = 0, count = 24, broken = false;
 const errors = [];
 try {
   browser = process.argv.includes("--webkit") ? await webkit.launch() : await chromium.launch({ channel: "chrome" });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: "dark" });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: "dark", serviceWorkers: "block" }); // or WebKit would not ask the mock
   await context.route("https://api.chess.com/**", (route) => {
     asked++;
     if (broken) return route.fulfill({ status: 404, body: "{}", headers: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" } });

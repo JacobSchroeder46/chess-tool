@@ -143,7 +143,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     start.disabled = $("daily-next").disabled = true;
     try {
       const task = await core("beginDaily", key, choice(), round?.tasks[round.index]);
-      if (mine !== openingId || key !== profile() || $("review").hidden) return;
+      if (mine !== openingId || key !== profile() || (!round && $("review").hidden)) return;
       if (!task || task.study) {
         if (dialog.open) dialog.close();
         if (task) {
@@ -156,7 +156,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
       stopPlaying();
       const color = task.fen.split(" ")[1] === "w" ? "white" : "black";
       drill = { ...task, root: task.fen, round, color, profile: key, legal: legalMoves(task.fen, "chess", task.chess960), at: performance.now() };
-      $("daily-heading").textContent = round ? `Replay · ${round.index + 1} of ${round.tasks.length}` : names[task.type];
+      $("daily-heading").textContent = round ? `${round.title ?? "Replay"} · ${round.index + 1} of ${round.tasks.length}` : names[task.type];
       if (round) $("daily-tally").textContent = "Practice only · Your scores and review schedule stay unchanged.";
       $("daily-prompt").textContent = capital(color) + " to move · " +
         (task.type === "opening" ? "Play a prepared move." : "Find the best move.") +
@@ -267,6 +267,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
   $("daily-reveal").onclick = guard(() => answer(null));
   $("daily-close").onclick = () => dialog.close();
   dialog.onclose = () => {
+    drill?.round?.closed?.();
     drill = null;
     watch.stop();
     openingId++;
@@ -285,5 +286,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
   });
   $("blind").addEventListener("close", () => { watch.stop(); if (!$("review").hidden) refresh().catch(showError); });
   window.addEventListener("focus", () => { if (!$("review").hidden && !dialog.open) refresh().catch(showError); });
-  return { refresh };
+  /** Practice these decisions from games one after the other, without a score. */
+  const replay = (tasks, title, closed) => begin({ tasks, title, closed, index: 0, hits: 0 });
+  return { refresh, replay };
 }
