@@ -32,7 +32,7 @@ export function median(values) {
  * saved answer after at least one prepared move. Leaving the plan is a
  * different event: there was an answer, and another move was played.
  */
-function preparation(line, plies, match, retrospective) {
+export function preparation(line, plies, match, retrospective) {
   if (!retrospective && !line.game.start_time) return { skip: "start" };
   const last = plies.at(-1);
   const decisions = [...match(line.game, line, retrospective)].filter((d) => d.ply <= last);
@@ -42,7 +42,7 @@ function preparation(line, plies, match, retrospective) {
   const known = new Set(decisions.map((d) => line.zobrist[d.ply]));
   const gap = plies.find((ply) => ply > decisions[0].ply && !known.has(line.zobrist[ply]));
   const ended = gap !== undefined && !(departed && departed.ply < gap) ? { ply: gap } : null;
-  return { ended, departed: departed ? { ply: departed.ply, san: departed.san, planned: departed.planned } : null };
+  return { decisions, ended, departed: departed ? { ply: departed.ply, san: departed.san, planned: departed.planned } : null };
 }
 
 /** The first think that is long for the time class. Needs every clock up to it. */

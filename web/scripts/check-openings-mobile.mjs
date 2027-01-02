@@ -131,7 +131,7 @@ try {
   await tap("#tree-moves .show-all");
   await count("#tree-moves tbody tr", 10);
   await tap("#show-reports");
-  await page.waitForFunction(() => document.activeElement?.parentElement?.id === "depth");
+  await page.waitForFunction(() => document.activeElement?.parentElement?.id === "health");
 
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });

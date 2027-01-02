@@ -314,7 +314,7 @@
           <div id="tree-build" hidden></div>
           <div id="tree-repertoire" hidden>
             <div class="bar">
-              <div><h2 id="rep-heading"></h2><p id="rep-stats" class="hint"></p></div>
+              <div><h2 id="rep-heading"></h2><p id="rep-stats" class="hint"></p><button id="rep-health" type="button" title="Coverage, recall, depth and execution">Repertoire health ↓</button></div>
               <span class="spacer"></span><button id="rep-train" class="primary">Train</button>
             </div>
             <details id="rep-coverage" hidden>
@@ -358,6 +358,10 @@
           </div>
         </div>
       </div>
+      <details id="health">
+        <summary>Repertoire health</summary>
+        <div id="health-content"></div>
+      </details>
       <details id="depth">
         <summary>Depth and execution</summary>
         <div id="depth-content"></div>

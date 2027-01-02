@@ -15,7 +15,8 @@ repetition, trends, and backups. Only here:
   See the [opening roadmap](OPENING_ROADMAP.md) for planned improvements.
 - Under the **Openings** board, one suggestion shows what to do next: review
   due positions, prepare an answer where you often make your first costly
-  move, train new positions, or extend your repertoire. Tap **›** for another.
+  move or keep meeting a reply you have no answer to, train new positions,
+  or extend your repertoire. Tap **›** for another.
   It uses the color and filters on show. Long lists show their first few rows
   with a **Show all** button, and **Reports ↓** jumps to the reports below.
 - **Openings → Opening weaknesses** checks your first ten moves in games
@@ -29,6 +30,19 @@ repetition, trends, and backups. Only here:
   games reaching that move (20+ of the same color and time class). Result
   and scramble filters disable comparisons. Later play and opponent strength
   can affect scores.
+- **Openings → Repertoire health** puts four answers side by side, comparing
+  your first ten moves in matching games with today's plan. **Coverage** is
+  the share of replies you had an answer for, counted only where you prepared
+  for at least one reply, so the end of a line isn't a gap. **Recall** is your
+  last try at each position. **Depth** is the median move where saved answers
+  run out. **Execution** is the share of analyzed games without a costly move
+  in your next three moves, and how often you followed your plan. Each has its
+  own sample, so there is no combined score. Tap one for the positions behind
+  it, most frequent first, with a button to train, prepare, extend or practice.
+  **Practice weakest** is a session of up to eight positions, reviews first.
+  Where your games went wrong just after preparation, **Play the reply** brings
+  up the same reply to play out against Stockfish. **Saved moves to check**
+  appears when a saved move was costly in most of your analyzed games.
 - **Openings → Depth and execution** shows how far your openings carry you
   through your first 10, 15 or 20 moves from the usual starting position.
   Each card is a separate question with its own sample. **Preparation ends**
@@ -462,6 +476,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-depth.mjs
     node scripts/check-positions.mjs
     node scripts/check-openings-mobile.mjs
+    node scripts/check-health.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -480,6 +495,8 @@ The depth check covers exclusions, plan dates, example filters and opening
 the exact decision on narrow screens. It supports `--webkit` and `--live`.
 The mobile openings check covers the suggestion under the board, training
 from it, folded lists and narrow screens, with the same options.
+The health check covers the four numbers, their examples and a focused
+session that continues against Stockfish, with the same options.
 The positions check covers checkpoints, periods, lines, quiet slips and the
 way in from Trends, with the same options.
 The opening check exercises the weakness report, reply coverage, move
@@ -536,6 +553,7 @@ export a backup before and import it after.
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |
 | `src/core/opening-depth.js` | Where preparation ends or is left, the first long think and the first costly move. |
 | `src/core/opening-next.js` | The suggested next step under the Openings board. |
+| `src/core/repertoire-health.js` | Coverage, recall, depth and execution of the saved repertoire, and the weakest positions. |
 | `src/core/opening-positions.js` | Positions after moves 5, 10 and 15, by line and period, and where they slipped. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |

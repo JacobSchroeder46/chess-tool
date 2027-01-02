@@ -17,6 +17,7 @@ import { reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
 import { depthRoutes, openingDepth } from "./opening-depth.js";
 import { openingPositions } from "./opening-positions.js";
+import { repertoireHealth } from "./repertoire-health.js";
 import { editRepertoire, gamePlans, laterDecisions, planMatcher, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
@@ -160,6 +161,7 @@ export function createService({ db, createEngine, exclusively, onChange, network
       openingTree: (profile, params, color, fen) => openingTree(archive, profile, params, color, fen),
       repertoire: (profile, color) => repertoireList(archive, profile, color),
       repertoireReport: (profile, color, params, retrospective) => repertoireReport(archive, profile, color, params, retrospective),
+      repertoireHealth: (profile, params, color) => repertoireHealth(archive, profile, params, color),
       laterDecisions: (profile, color, params) => laterDecisions(archive, profile, color, params),
       editRepertoire: (profile, action) => editRepertoire(archive, profile, action),
       openingReport: (profile, params, color) => openingReport(archive, profile, params, color),

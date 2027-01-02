@@ -6,6 +6,7 @@ import { createBook } from "./book.js";
 import { setupDepth } from "./opening-depth.js";
 import { setupNext } from "./opening-next.js";
 import { setupPositions } from "./opening-positions.js";
+import { setupHealth } from "./repertoire-health.js";
 import { setupRepertoire } from "./repertoire.js";
 import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
@@ -20,7 +21,7 @@ let path = []; // moves up to the position shown: [{san, from, to, number, color
 let tree = null; // the position shown, as last received
 let picked = null;
 const folds = { games: { open: false }, weaknesses: { open: false }, traps: { open: false } };
-let book, depth, next, positions, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
+let book, depth, health, next, positions, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const snapshot = () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices });
@@ -38,22 +39,24 @@ export function setUpOpenings(parts) {
     train: (first, all) => repertoire.train(first, all), prepare: (item) => showPosition(item.path, item.root, "build"),
     build: () => showPosition(path, root, "build"), analyze: () => page.analyze(perspective()),
   } });
-  $("recall").addEventListener("close", guard(() => next.refresh()));
+  $("recall").addEventListener("close", guard(() => updateAdvice()));
   repertoire = setupRepertoire({
-    snapshot, refreshBuilder: () => renderPanel(), changed: guard(() => next.refresh()),
+    snapshot, refreshBuilder: () => renderPanel(), changed: guard(() => updateAdvice()),
     saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
     open: () => { mode = "repertoire"; return renderPanel(); },
   });
   const reports = {
     profile: page.profile, filters: page.filters, color: perspective, openGame: page.openGame, analyze: page.analyze,
-    goTo: showPosition,
+    goTo: showPosition, practice: (...args) => repertoire.practice(...args),
   };
+  health = setupHealth(reports);
   depth = setupDepth(reports);
   positions = setupPositions(reports);
   $("show-reports").onclick = () => {
-    $("depth").scrollIntoView({ block: "start" });
-    $("depth").querySelector("summary").focus({ preventScroll: true });
+    $("health").scrollIntoView({ block: "start" });
+    $("health").querySelector("summary").focus({ preventScroll: true });
   };
+  $("rep-health").onclick = () => openReport("health");
   for (const key of modes) {
     $("browse-" + key).onclick = guard(() => {
       mode = key;
@@ -85,9 +88,18 @@ export function setUpOpenings(parts) {
   }));
 }
 
+/** After a choice is saved or a position trained. The reports below only need it while they show. */
+async function updateAdvice() {
+  await next.refresh();
+  await health.refresh();
+  next.cover(health.gap());
+  return next.refresh();
+}
+
 /** Unfold one of the reports below the board and go there. */
 export function openReport(id) {
   const section = $(id);
+  health.stay();
   depth.stay();
   positions.stay();
   section.open = true;
@@ -102,6 +114,7 @@ export function drillDecision(row) {
 /** Back to the starting position, for another profile. */
 export function resetOpenings() {
   stopExplorer();
+  health?.reset();
   depth?.reset();
   positions?.reset();
   chosen = "white";
@@ -114,6 +127,7 @@ export function resetOpenings() {
 
 /** Show the position after these moves, seen by the given color. */
 export function exploreFrom(moves, start, color, reason = "") {
+  health.stay();
   depth.stay();
   positions.stay();
   root = start;
@@ -140,12 +154,14 @@ export async function loadOpenings() {
   }
   $("perspective-note").textContent = locked ? `The Color filter is set to ${capital(locked)}.` : "";
   next.clear();
+  health.clear();
   await loadTree(); // first, because it is what the player looks at
   if (mine !== reportRequest) return;
   try {
-    const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh(), positions.refresh()]);
+    const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), health.refresh(), depth.refresh(), positions.refresh()]);
     if (mine !== reportRequest) return;
     renderReport(report);
+    next.cover(health.gap());
     await next.update(report);
   } catch (error) {
     if (mine === reportRequest) next.hide();
@@ -222,7 +238,7 @@ async function renderPanel() {
   }
   repertoire.position();
   next.refresh().catch(showError);
-  if (mode === "build") return renderBuilder(snapshot(), page.filters(), goTo, () => mine === panelRequest, guard(() => next.refresh()));
+  if (mode === "build") return renderBuilder(snapshot(), page.filters(), goTo, () => mine === panelRequest, guard(() => updateAdvice()));
   if (mode === "repertoire") return repertoire.render();
   if (mode === "games") return;
   if (mode === "book") return book(tree.fen);

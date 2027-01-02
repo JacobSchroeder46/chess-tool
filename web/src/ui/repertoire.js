@@ -271,9 +271,10 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     draw();
   }
   // `known` is the whole repertoire. Other views have no rows here and pass their own.
-  function start(first, queue = null, known = rows) {
+  // `focus` holds the moves from a game to play on with after recalling a position.
+  function start(first, queue = null, known = rows, focus = new Map()) {
     const { profile } = snapshot();
-    session = { profile, color: first.color, queue, known, records: new Map(known.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
+    session = { profile, color: first.color, queue, known, focus, records: new Map(known.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
     $("recall-count").textContent = "";
     $("recall").showModal();
     ask(first);
@@ -294,9 +295,11 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     const path = [...d.path, move];
     const explore = () => { $("recall").close(); return goTo(path, d.root); };
     try {
-      const history = await core("openingTree", d.profile, {}, d.color, move.fen);
+      const line = d.focus.get(d.row.key);
+      const met = line?.own === move.uci && legalMoves(move.fen).find((m) => m.uci === line.reply);
+      const history = met ? null : await core("openingTree", d.profile, {}, d.color, move.fen);
       if (session !== d) return;
-      const reply = chooseReply(legalMoves(move.fen), d.records, history.moves, d.visited);
+      const reply = met ? { move: met } : chooseReply(legalMoves(move.fen), d.records, history.moves, d.visited);
       if (reply) {
         const [, turn, , , , number] = move.fen.split(" ");
         path.push({ ...reply.move, color: turn === "w" ? "white" : "black", number: Number(number) });
@@ -311,7 +314,8 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       d.move = path.at(-1);
       d.played = path.slice(d.path.length);
       draw();
-      $("recall-status").textContent = reply ? `Your opponents played ${reply.move.san} here. Prepare a response to extend your line.`
+      $("recall-status").textContent = met ? `${met.san} came next in your game, and a costly move followed. Play it out against Stockfish.`
+        : reply ? `Your opponents played ${reply.move.san} here. Prepare a response to extend your line.`
         : "End of your prepared line.";
       $("recall-actions").replaceChildren();
       continuation.offer(d, path);
@@ -360,7 +364,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
       if (d.assisted) $("recall-status").textContent += " · Unscored practice";
       if (tried) { d.fen = tried.fen; d.move = tried; d.played = [tried]; }
       draw();
-      if (!d.queue) for (const m of targets) action(chosen ? "Play the reply" : "Continue with " + m.san, () => continueLine(d, m), true);
+      if (!d.queue || d.focus.has(row.key)) for (const m of targets) action(chosen ? "Play the reply" : "Continue with " + m.san, () => continueLine(d, m), true);
       nextAction(d);
     } catch (error) {
       if (session === d) { d.busy = false; draw(); $("recall-status").textContent = error.message; }
@@ -391,5 +395,5 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   });
   $("recall-board").onclick = (e) => tap(e.target.closest(".square")?.dataset.square);
   return { leave, position, render, saveButton, markSaved, drill: (row) => start(row, [row]),
-    train: (first, known) => start(first, null, known) };
+    train: (first, known) => start(first, null, known), practice: start };
 }

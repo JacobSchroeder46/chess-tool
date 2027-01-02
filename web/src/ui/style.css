@@ -335,9 +335,14 @@ td .move { white-space: nowrap; }
 .next-other { padding: 6px 11px; }
 .show-all { margin-top: 8px; font-size: 13px; color: var(--accent); }
 #openings-view > details { scroll-margin-top: 8px; }
-#depth-content { display: grid; gap: 10px; min-width: 0; font-size: 14px; }
+#health-content, #depth-content { display: grid; gap: 10px; min-width: 0; font-size: 14px; }
 .depth-controls { gap: 6px; }
 .depth-controls select { padding: 5px 8px; font-size: 14px; }
+#rep-health { padding: 6px 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; }
+.health-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.health-focus p { margin: 0; }
+#health .health-doubts summary { font-size: 14px; color: var(--warn); }
+.health-doubts .depth-list { margin-top: 8px; }
 .depth-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; }
 .depth-event { display: grid; gap: 1px; padding: 9px 11px; border-radius: 8px; text-align: left; white-space: normal; }
 .depth-event span { font-size: 13px; }
@@ -364,7 +369,7 @@ td .move { white-space: nowrap; }
 .depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .depth-chip { padding: 5px 9px; font-size: 13px; border-radius: 14px; font-variant-numeric: tabular-nums; }
 .depth-chip.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-:is(#depth, #positions, #tree-style, #tree-repertoire) .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
+:is(#health, #depth, #positions, #tree-style, #tree-repertoire) .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
 .depth-method p { margin-top: 5px; }
 #positions-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; font-size: 14px; }
 #positions-content > :is(div, section, details) { width: 100%; }
