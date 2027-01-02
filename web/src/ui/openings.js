@@ -4,13 +4,14 @@ import { drawBoard } from "./board.js";
 import { offerExplore } from "./explore.js";
 import { createBook } from "./book.js";
 import { setupDepth } from "./opening-depth.js";
+import { setupNext } from "./opening-next.js";
 import { setupPositions } from "./opening-positions.js";
 import { setupRepertoire } from "./repertoire.js";
 import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
 import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
-import { $, capital, cells, el, formatDate, guard, hint, percent, resultBar, resultLegend, table } from "./dom.js";
+import { $, capital, cells, el, foldList, formatDate, guard, hint, percent, resultBar, resultLegend, showError, table } from "./dom.js";
 
 let page; // the parts of app.js needed here: see its call of setUpOpenings
 let chosen = "white"; // perspective, unless the Color filter decides
@@ -18,7 +19,8 @@ let root; // FEN the path starts from; undefined for the normal starting positio
 let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
 let tree = null; // the position shown, as last received
 let picked = null;
-let book, depth, positions, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
+const folds = { games: { open: false }, weaknesses: { open: false }, traps: { open: false } };
+let book, depth, next, positions, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const snapshot = () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices });
@@ -31,9 +33,14 @@ const lineText = (moves) => moves.map((move, i) => numbered(move, i === 0)).join
 
 export function setUpOpenings(parts) {
   page = parts;
-  book = createBook("tree-book", (moves) => goTo([...path, ...moves], root));
+  book = createBook("tree-book", (moves) => goTo([...path, ...moves], root), 4);
+  next = setupNext({ snapshot, lineText, act: {
+    train: (first, all) => repertoire.train(first, all), prepare: (item) => showPosition(item.path, item.root, "build"),
+    build: () => showPosition(path, root, "build"), analyze: () => page.analyze(perspective()),
+  } });
+  $("recall").addEventListener("close", guard(() => next.refresh()));
   repertoire = setupRepertoire({
-    snapshot, refreshBuilder: () => renderPanel(),
+    snapshot, refreshBuilder: () => renderPanel(), changed: guard(() => next.refresh()),
     saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
     open: () => { mode = "repertoire"; return renderPanel(); },
   });
@@ -43,7 +50,10 @@ export function setUpOpenings(parts) {
   };
   depth = setupDepth(reports);
   positions = setupPositions(reports);
-  for (const link of $("openings-links").querySelectorAll("button")) link.onclick = () => openReport(link.dataset.section);
+  $("show-reports").onclick = () => {
+    $("depth").scrollIntoView({ block: "start" });
+    $("depth").querySelector("summary").focus({ preventScroll: true });
+  };
   for (const key of modes) {
     $("browse-" + key).onclick = guard(() => {
       mode = key;
@@ -129,10 +139,18 @@ export async function loadOpenings() {
     $(`as-${side}`).disabled = Boolean(locked) && side !== color;
   }
   $("perspective-note").textContent = locked ? `The Color filter is set to ${capital(locked)}.` : "";
+  next.clear();
   await loadTree(); // first, because it is what the player looks at
   if (mine !== reportRequest) return;
-  const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh(), positions.refresh()]);
-  if (mine === reportRequest) renderReport(report);
+  try {
+    const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh(), positions.refresh()]);
+    if (mine !== reportRequest) return;
+    renderReport(report);
+    await next.update(report);
+  } catch (error) {
+    if (mine === reportRequest) next.hide();
+    throw error;
+  }
 }
 
 // --- Tree ------------------------------------------------------------------
@@ -203,7 +221,8 @@ async function renderPanel() {
     $("tree-" + (key === "games" ? "personal" : key)).hidden = mode !== key;
   }
   repertoire.position();
-  if (mode === "build") return renderBuilder(snapshot(), page.filters(), goTo, () => mine === panelRequest);
+  next.refresh().catch(showError);
+  if (mode === "build") return renderBuilder(snapshot(), page.filters(), goTo, () => mine === panelRequest, guard(() => next.refresh()));
   if (mode === "repertoire") return repertoire.render();
   if (mode === "games") return;
   if (mode === "book") return book(tree.fen);
@@ -233,7 +252,7 @@ async function renderPanel() {
     const play = el("button", { className: "pick", textContent: pick.moves[0].san + " · " + pick.name });
     play.onclick = guard(() => goTo([...path, pick.moves[0]], root));
     const section = el("section", { className: "advice" }, play,
-      hint(pick.reason || "Book alternative"), hint(`${pick.eco} · White eval ${pick.score} · ${pick.loss} cp loss · depth ${pick.depth}`));
+      ...(pick.reason ? [hint(pick.reason)] : []), hint(`${pick.eco} · White eval ${pick.score} · ${pick.loss} cp loss · depth ${pick.depth}`));
     const head = el("div", { className: "bar" }, play, el("span", { className: "spacer" }), repertoire.saveButton(pick.moves[0]));
     section.prepend(head);
     if (!i) section.prepend(el("strong", { className: "hint", textContent: pick.fit ? "Recommended for your style" : "Book choice" }));
@@ -243,8 +262,10 @@ async function renderPanel() {
   await repertoire.markSaved();
   if (mine !== panelRequest) return;
   if (!advice.picks.length) panel.append(hint("None of these book choices passed the engine check. Try Engine for alternatives."));
-  if (advice.excluded.length) panel.append(hint("Screened out · " + advice.excluded.map((m) => m.san + " (" + m.loss + " cp loss)").join(", ")));
-  panel.append(hint(`Stockfish prefers ${advice.best} (${advice.score}). Checked ${advice.checked} book moves at up to depth 13. Lines show engine replies. Moves losing over 60 centipawns or flagged as mistakes are excluded. Scores are estimates.`));
+  const method = el("details", { className: "depth-method" }, el("summary", { textContent: `Stockfish prefers ${advice.best} (${advice.score})` }));
+  panel.append(method);
+  if (advice.excluded.length) method.append(hint("Screened out · " + advice.excluded.map((m) => m.san + " (" + m.loss + " cp loss)").join(", ")));
+  method.append(hint(`Checked ${advice.checked} book moves at up to depth 13. Lines show engine replies. Moves losing over 60 centipawns or flagged as mistakes are excluded. Scores are estimates.`));
 }
 
 function renderTree() {
@@ -254,6 +275,7 @@ function renderTree() {
   choices = legalMoves(tree.fen).map((move) => ({ ...move, number: Number(num), color: turn === "w" ? "white" : "black" }));
   renderBoard();
   guard(renderPanel)();
+  $("tree-route").hidden = !path.length && !root;
   $("tree-back").disabled = !path.length;
   $("tree-reset").disabled = !path.length && !root;
   $("tree-games").disabled = !tree.games;
@@ -282,7 +304,8 @@ function renderTree() {
     row.addEventListener("click", guard(() => play(choices.find((m) => m.san === move.san))));
     return row;
   });
-  $("tree-moves").replaceChildren(table(["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"], rows), resultLegend());
+  const grid = table(["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"], []);
+  $("tree-moves").replaceChildren(grid, foldList(grid.querySelector("tbody"), rows, 5, "moves", folds.games), resultLegend());
   if (hadFocus) $("tree-moves").querySelector("button").focus({ preventScroll: true });
 }
 
@@ -320,6 +343,8 @@ function renderReport(report) {
       table([mistake ? "Costly move" : "Your move", "Games", "Score", "Avg. CPL"], item.responses.map((move) =>
         el("tr", {}, ...cells(numbered(move, true), move.games, percent(move.score), cpl(move.cpl))))));
   };
+  const gaps = el("div");
+  const moreGaps = foldList(gaps, report.weaknesses.map(issue), 3, "positions", folds.weaknesses);
   $("gaps-content").replaceChildren(
     el("strong", { textContent: checked
       ? `Early mistakes in ${affected} of ${checked} analyzed games${median === null ? "" : ` · Median first mistake on move ${median}`}`
@@ -328,7 +353,7 @@ function renderReport(report) {
     ...(report.judged_by_score
       ? [hint("Scores before your fifth move are flagged when at least 15 points below your other games of the same color and speed, with at least 10 games here and 20 elsewhere.")]
       : byResult),
-    ...report.weaknesses.map(issue),
+    gaps, moreGaps,
     ...(report.weaknesses.length ? more(report.weaknesses, report.total.weaknesses) : [hint("No recurring mistakes or lower scores found with these filters and sample sizes.")]));
 
   const trapRow = (trap) => {
@@ -339,10 +364,12 @@ function renderReport(report) {
       textContent: `${numbered(trap.path.at(-1), true)} is the mistake${trap.best ? `. Better: ${trap.best}` : ""}` }), open);
     return el("tr", {}, ...cells(line, trap.own ? "You" : "Opponent", trap.games, `−${(trap.cpl / 100).toFixed(1)}`, resultBar(trap)));
   };
+  const traps = table(["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], []);
+  const moreTraps = foldList(traps.querySelector("tbody"), report.traps.map(trapRow), 5, "traps", folds.traps);
   $("traps-content").replaceChildren(
     hint("Moves in the first 10 that lose 2.5 pawns or more, or as much in winning chances, and were played in several of your games. "
       + `Found by Stockfish in the ${games(report.analyzed)} you have analyzed, of ${report.games.toLocaleString()}.`),
     ...byResult, ...(report.traps.length
-      ? [table(["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], report.traps.map(trapRow)), ...more(report.traps, report.total.traps)]
+      ? [traps, moreTraps, ...more(report.traps, report.total.traps)]
       : [hint(report.analyzed ? "None found so far. Analyzing more games may bring some to light." : "Use Analyze games to check your openings.")]));
 }

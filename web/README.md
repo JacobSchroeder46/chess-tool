@@ -13,6 +13,11 @@ repetition, trends, and backups. Only here:
   click through a line, or play a legal move on the board. Book counts measure
   named variations. **My games** has actual results and sample sizes.
   See the [opening roadmap](OPENING_ROADMAP.md) for planned improvements.
+- Under the **Openings** board, one suggestion shows what to do next: review
+  due positions, prepare an answer where you often make your first costly
+  move, train new positions, or extend your repertoire. Tap **›** for another.
+  It uses the color and filters on show. Long lists show their first few rows
+  with a **Show all** button, and **Reports ↓** jumps to the reports below.
 - **Openings → Opening weaknesses** checks your first ten moves in games
   from the usual starting position. A loss of at least 100 centipawns or
   10 percentage points of winning chances counts. The median is over games
@@ -456,6 +461,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-deviations.mjs
     node scripts/check-depth.mjs
     node scripts/check-positions.mjs
+    node scripts/check-openings-mobile.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -472,6 +478,8 @@ The deviation check covers before and after dates, game flags, recall,
 and saving from a game or Explore. It supports `--webkit` and `--live`.
 The depth check covers exclusions, plan dates, example filters and opening
 the exact decision on narrow screens. It supports `--webkit` and `--live`.
+The mobile openings check covers the suggestion under the board, training
+from it, folded lists and narrow screens, with the same options.
 The positions check covers checkpoints, periods, lines, quiet slips and the
 way in from Trends, with the same options.
 The opening check exercises the weakness report, reply coverage, move
@@ -527,6 +535,7 @@ export a backup before and import it after.
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |
 | `src/core/opening-depth.js` | Where preparation ends or is left, the first long think and the first costly move. |
+| `src/core/opening-next.js` | The suggested next step under the Openings board. |
 | `src/core/opening-positions.js` | Positions after moves 5, 10 and 15, by line and period, and where they slipped. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |

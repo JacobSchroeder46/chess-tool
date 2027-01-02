@@ -323,7 +323,17 @@ td .move { white-space: nowrap; }
 .gap h3 .open { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; white-space: normal; }
 .gap h3 .open:hover { text-decoration: underline; }
 .gap h3 .hint { font-weight: 400; }
-#openings-links { margin-top: 8px; }
+#openings-bar { gap: 8px; }
+#openings-bar .switcher button { padding: 5px 12px; }
+@media (max-width: 370px) { /* one row, so the board stays high */
+  #openings-bar { gap: 5px; }
+  #openings-bar button, #openings-bar .switcher button { font-size: 12px; padding-inline: 7px; }
+}
+#opening-next { display: flex; align-items: center; gap: 8px; min-height: 58px; margin-top: 10px; padding: 8px 8px 8px 12px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 14px; }
+#opening-next p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#opening-next button { flex: none; }
+.next-other { padding: 6px 11px; }
+.show-all { margin-top: 8px; font-size: 13px; color: var(--accent); }
 #openings-view > details { scroll-margin-top: 8px; }
 #depth-content { display: grid; gap: 10px; min-width: 0; font-size: 14px; }
 .depth-controls { gap: 6px; }
@@ -354,7 +364,7 @@ td .move { white-space: nowrap; }
 .depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .depth-chip { padding: 5px 9px; font-size: 13px; border-radius: 14px; font-variant-numeric: tabular-nums; }
 .depth-chip.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-:is(#depth, #positions) .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
+:is(#depth, #positions, #tree-style, #tree-repertoire) .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
 .depth-method p { margin-top: 5px; }
 #positions-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; font-size: 14px; }
 #positions-content > :is(div, section, details) { width: 100%; }
@@ -768,7 +778,6 @@ header button, header select, #library-bar button { font-size: 14px; }
 .rep-choice { width: 100%; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .rep-choice .spacer { min-width: 100px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rep-play { font-weight: 650; background: var(--selected); border: 0; color: var(--accent); }
-#rep-list { max-height: 280px; overflow: auto; }
 #tree #rep-coverage summary, #tree #rep-follow summary { font-size: 14px; color: var(--accent); cursor: pointer; }
 #rep-later, #rep-rounds, #recall-checks { font-size: 14px; overflow-wrap: anywhere; }
 #rep-later > p, #rep-rounds > p { margin: 8px 0; }
@@ -796,7 +805,7 @@ header button, header select, #library-bar button { font-size: 14px; }
 }
 .book { display: grid; gap: 8px; margin: 10px 0; }
 .book input { font-size: 14px; width: 100%; min-width: 0; }
-.book-list { max-height: 380px; overflow-y: auto; }
+@media (min-width: 601px) { .book-list { max-height: 380px; overflow-y: auto; } }
 #board-book .book-list { max-height: 230px; }
 #board-book .book-next { font-size: 13px; }
 .book-row { border-top: 1px solid var(--line); padding: 3px 0; }
@@ -831,14 +840,18 @@ header button, header select, #library-bar button { font-size: 14px; }
   header h1 { font-size: 16px; }
   header .spacer { display: none; }
   header button, header select { padding: 6px 8px; }
+  header button { font-size: clamp(12px, 3.35vw, 14px); padding-inline: clamp(5px, 1.9vw, 8px); }
   main { padding: 10px 12px; gap: 12px; }
   .panel { margin: 8px 12px 0; padding: 10px; }
   #library-bar button { font-size: 13px; padding: 5px; }
   #library-bar strong { font-size: 14px; }
   .switcher button { font-size: 13px; }
   #tree { grid-template-columns: minmax(0, 1fr); }
+  /* Sized to the screen so each stays on one row, also in Safari's wider font. */
   [role=tablist] { gap: 0; flex-wrap: wrap; }
-  [role=tab] { flex: 1 0 auto; padding: 6px 7px; }
+  [role=tab] { flex: 1 0 auto; padding: 8px 2px; font-size: clamp(11.5px, 3.5vw, 14px); }
+  #tree .controls { gap: 4px; }
+  #tree .controls button { font-size: clamp(12px, 3.5vw, 14px); padding: 8px clamp(5px, 2vw, 9px); }
   .board-row { flex-wrap: wrap; }
   .board-column { flex-basis: calc(100% - 30px); }
 }

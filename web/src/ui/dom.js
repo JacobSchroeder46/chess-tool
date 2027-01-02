@@ -53,6 +53,27 @@ export function table(headers, rows) {
     el("tbody", {}, ...rows)));
 }
 
+/**
+ * Fill a list with its first items and return a button that shows the rest.
+ * state.open is kept by the caller, so a list stays as the player left it.
+ */
+export function foldList(list, items, limit, noun, state) {
+  const short = items.length <= limit + 1; // a button for one more would save nothing
+  const button = el("button", { type: "button", className: "show-all", hidden: short });
+  const draw = () => {
+    list.replaceChildren(...(short || state.open ? items : items.slice(0, limit)));
+    button.textContent = state.open ? "Show fewer" : `Show all ${items.length} ${noun}`;
+    button.setAttribute("aria-expanded", String(state.open));
+  };
+  button.addEventListener("click", () => {
+    state.open = !state.open;
+    draw();
+    if (!state.open) button.scrollIntoView({ block: "nearest" });
+  });
+  draw();
+  return button;
+}
+
 export const cells = (...values) => values.map((value) => (value instanceof Node ? el("td", {}, value) : el("td", { textContent: value })));
 
 export const resultLegend = () => el("p", { className: "legend hint" }, ...["win", "draw", "loss"].flatMap((key) =>

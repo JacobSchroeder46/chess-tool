@@ -89,6 +89,8 @@ Keep coverage, recall, engine quality, depth, execution beyond preparation
 and adjusted results visible separately. Let the player switch between
 Explore, Build, Train and Analyze with the same position. On phones put the
 board and next action first and collapse detailed evidence.
+The phone layout is available: one suggested action under the board, and long
+lists folded.
 
 Build on existing recall scheduling, opponent sampling and practice beyond
 the saved line. Add drills for surprises, repairing weaknesses and explaining

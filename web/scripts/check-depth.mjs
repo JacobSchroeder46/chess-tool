@@ -60,7 +60,8 @@ try {
 
   // No plan or analysis yet: clocks still work and each gap has a next step.
   await tap("#tab-openings");
-  await tap("#openings-links [data-section=depth]");
+  await tap("#show-reports");
+  await tap("#depth > summary");
   await wait(event("slow"), "2 of 4 games");
   await wait(event("costly"), "No games to check");
   await tap(event("costly"));

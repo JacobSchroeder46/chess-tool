@@ -280,20 +280,15 @@
     </div>
     <div id="insights" role="tabpanel" aria-labelledby="tab-insights" hidden></div>
     <div id="openings-view" role="tabpanel" aria-labelledby="tab-openings" hidden>
-      <div class="bar">
-        <div class="bar" role="group" aria-label="Perspective">
-          <button id="as-white" aria-pressed="true">As White</button>
-          <button id="as-black" aria-pressed="false">As Black</button>
+      <div class="bar" id="openings-bar">
+        <div class="switcher" role="group" aria-label="Play as">
+          <button id="as-white" aria-pressed="true">White</button>
+          <button id="as-black" aria-pressed="false">Black</button>
         </div>
         <button id="browse-build" aria-pressed="false" aria-controls="tree-build">Build repertoire</button>
+        <button id="show-reports" type="button" title="Go to the reports below the board">Reports ↓</button>
         <span id="perspective-note" class="hint"></span>
       </div>
-      <nav id="openings-links" class="insights-links" aria-label="Opening reports">
-        <button type="button" data-section="depth">Depth ↓</button>
-        <button type="button" data-section="positions">Moves 5/10/15 ↓</button>
-        <button type="button" data-section="weaknesses">Weaknesses ↓</button>
-        <button type="button" data-section="traps">Traps ↓</button>
-      </nav>
       <div id="tree">
         <div>
           <div id="tree-board" class="board" role="img"></div>
@@ -303,6 +298,7 @@
             <button id="tree-board-explore" hidden>Explore</button>
             <button id="tree-games">Show these games</button>
           </div>
+          <div id="opening-next" role="group" aria-label="Next step" hidden></div>
         </div>
         <div>
           <div class="bar" id="tree-route"><ol id="tree-path" aria-label="Moves up to this position"></ol>
@@ -343,13 +339,13 @@
               </details>
             </section>
             <div class="bar"><strong>Prepared positions</strong><span class="spacer"></span><button id="rep-export">Export PGN</button></div>
-            <div id="rep-list"></div>
+            <div><div id="rep-list"></div></div>
             <details id="rep-follow" hidden>
               <summary id="rep-follow-title">Beyond the repertoire</summary>
               <div id="rep-later"></div>
               <div id="rep-rounds"></div>
             </details>
-            <p class="hint">Any saved move counts for recall. Follow the replies to the end of your line to play three more moves against Stockfish. These are scored separately.</p>
+            <details class="depth-method"><summary>How training is scored</summary><p class="hint">Any saved move counts for recall. Follow the replies to the end of your line to play three more moves against Stockfish. These are scored separately.</p></details>
           </div>
           <div id="tree-book" class="book"></div>
           <div id="tree-style" hidden></div>

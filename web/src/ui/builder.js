@@ -3,7 +3,7 @@ import { positionKey } from "../core/position.js";
 import { replyPlan } from "../core/repertoire.js";
 import { expandLine } from "../core/studies.js";
 import { core } from "./core.js";
-import { $, capital, el, guard, hint, percent } from "./dom.js";
+import { $, capital, el, foldList, guard, hint, percent } from "./dom.js";
 
 const button = (textContent, action, className = "") =>
   el("button", { type: "button", className, textContent, onclick: guard(action) });
@@ -36,7 +36,7 @@ function replyButton({ move, games, rank, saved }, total, play) {
 
 // Both sides of the decision use the same reply list. Rebuild it from the
 // parent when arriving directly from a report, a bookmark or a transposition.
-export async function renderBuilder(s, filters, goTo, current) {
+export async function renderBuilder(s, filters, goTo, current, changed = () => {}) {
   const { profile, color, root, path, tree, choices } = s;
   const panel = $("tree-build");
   const own = tree.own_turn, last = path.at(-1);
@@ -64,6 +64,7 @@ export async function renderBuilder(s, filters, goTo, current) {
     return;
   }
 
+  const fold = { open: false };
   let advice, engine = [], extra = [], saving = false;
   const plan = () => replyPlan(replies, previous.moves, engine, records);
   const savedHere = () => records.get(positionKey(tree.fen))?.choices ?? [];
@@ -79,6 +80,7 @@ export async function renderBuilder(s, filters, goTo, current) {
     body.inert = true;
     try {
       await core("editRepertoire", profile, { root, path: path.map(uci).join(" "), color, uci: move.uci, kind });
+      changed();
       const updated = await load();
       if (!current()) return;
       records = new Map(updated.map((r) => [r.key, r]));
@@ -130,8 +132,9 @@ export async function renderBuilder(s, filters, goTo, current) {
         const before = records.get(positionKey(path.at(-2)?.fen ?? root));
         if (!before?.choices.some((c) => c.uci === uci(last))) body.append(hint(`${last.san} is unsaved. Use Save line above to keep your moves along this path.`));
       }
-      body.append(hint("Choose a reply to prepare, or play one on the board."),
-        ...list.replies.map((r) => replyButton(r, list.total, play)));
+      const replies = el("div");
+      body.append(hint("Choose a reply to prepare, or play one on the board."), replies,
+        foldList(replies, list.replies.map((r) => replyButton(r, list.total, play)), 5, "replies", fold));
       return;
     }
     const saved = savedHere();

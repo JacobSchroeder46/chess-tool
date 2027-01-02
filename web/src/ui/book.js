@@ -1,18 +1,22 @@
 import { core } from "./core.js";
-import { $, el, guard, hint } from "./dom.js";
+import { $, el, foldList, guard, hint } from "./dom.js";
 
 // Shared by the game sidebar and the standalone opening explorer.
-export function createBook(id, play) {
+// `limit` folds the rest of the moves until the player asks for them. A search shows all it finds.
+export function createBook(id, play, limit = Infinity) {
   const area = $(id), title = el("strong"), list = el("div", { className: "book-list" });
   const input = el("input", { type: "search", placeholder: "Find a continuation by name or ECO" });
   input.disabled = true;
   input.setAttribute("aria-label", "Search opening continuations from this position");
   const note = hint("");
-  area.append(title, input, list, note);
+  const more = el("div");
+  area.append(title, input, list, more, note);
+  const fold = { open: false };
   let current, serial = 0;
   async function refresh() {
     const mine = ++serial, fen = current, query = input.value.trim();
     list.replaceChildren();
+    more.replaceChildren();
     note.textContent = "Looking up openings…";
     const result = await core("openingBook", fen, query);
     if (mine !== serial) return;
@@ -21,7 +25,7 @@ export function createBook(id, play) {
       ? query ? "No matching continuation here. Go back a move or clear the search." : "No further named lines here. Try a legal move or follow Stockfish."
       : query ? `Showing ${result.choices.length} of ${result.total} matching lines. Pick a move to play through it.`
       : "Sorted by number of named lines in the Lichess book. Counts measure book coverage.";
-    list.replaceChildren(...result.choices.map(({ eco, name, count, moves }) => {
+    const rows = result.choices.map(({ eco, name, count, moves }) => {
       const row = el("div", { className: "book-row" });
       const next = el("button", { className: "book-next", title: "Play " + moves[0].san },
         el("strong", { textContent: moves[0].san }), el("span", { textContent: name }),
@@ -39,7 +43,8 @@ export function createBook(id, play) {
         row.append(line);
       }
       return row;
-    }));
+    });
+    more.replaceChildren(foldList(list, rows, query ? Infinity : limit, "moves", fold));
   }
   input.addEventListener("input", guard(refresh));
   return (fen) => {
@@ -50,6 +55,7 @@ export function createBook(id, play) {
     title.textContent = "";
     if (fen) return refresh();
     list.replaceChildren();
+    more.replaceChildren();
     input.value = "";
   };
 }

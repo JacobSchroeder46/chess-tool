@@ -6,7 +6,7 @@ import { drawBoard, enableDragging } from "./board.js";
 import { offerExplore } from "./explore.js";
 import { core } from "./core.js";
 import { setupContinuation } from "./continuation.js";
-import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
+import { $, capital, el, foldList, formatDate, guard, hint, showError } from "./dom.js";
 
 const pathOf = (path) => path.map((m) => m.uci ?? m.from + m.to).join(" ");
 const movesOf = (r) => expandLine(r.root, r.path, false);
@@ -16,10 +16,15 @@ const btn = (textContent, handler, className = "") =>
   el("button", { type: "button", textContent, className, onclick: guard(handler) });
 const when = (r) => !r.due ? "New" : r.due <= Date.now() ? "Due" : new Date(r.due).toLocaleDateString();
 
-export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openGame, refreshBuilder }) {
+export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openGame, refreshBuilder, changed }) {
   let version = 0, rows = [], here, session, pendingChoice = null, reportRequest = 0;
   const route = (s) => ({ root: s.root, path: pathOf(s.path), color: s.color });
-  const edit = (s, action) => core("editRepertoire", s.profile, { ...route(s), ...action });
+  const edit = async (s, action) => {
+    const result = await core("editRepertoire", s.profile, { ...route(s), ...action });
+    changed();
+    return result;
+  };
+  const fold = { open: false };
   const tell = (text) => { $("rep-message").textContent = text; };
   const continuation = setupContinuation({ snapshot, filters, openGame, goTo, draw, nextAction, textLine, btn });
 
@@ -28,6 +33,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     rows = [];
     here = null;
     tell("");
+    $("rep-list").parentElement.replaceChildren($("rep-list"));
     $("rep-list").replaceChildren();
     $("rep-choices").replaceChildren();
     $("rep-departures").replaceChildren();
@@ -217,13 +223,17 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     reportRequest++;
     if (rows.length) compare().catch(showError);
     if (rows.length && $("rep-past").open) compare(true).catch(showError);
-    $("rep-list").replaceChildren(...rows.map((r) => {
+    const items = rows.map((r) => {
       const path = movesOf(r);
       const button = btn("", () => goTo(path, r.root), "rep-item");
       button.append(el("span", { textContent: textLine(path) }), hint(when(r)));
       if (here === r) button.setAttribute("aria-current", "true");
       return button;
-    }));
+    });
+    // Keep the position on the board in sight when the list is folded.
+    const at = rows.indexOf(here);
+    if (at > 3) items.unshift(...items.splice(at, 1));
+    $("rep-list").parentElement.replaceChildren($("rep-list"), foldList($("rep-list"), items, 4, "positions", fold));
   }
 
   $("rep-export").onclick = guard(() => {
@@ -260,9 +270,10 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     $("recall-status").textContent = prompt || "Play any move you prepared for this board.";
     draw();
   }
-  function start(first, queue = null) {
+  // `known` is the whole repertoire. Other views have no rows here and pass their own.
+  function start(first, queue = null, known = rows) {
     const { profile } = snapshot();
-    session = { profile, color: first.color, queue, records: new Map(rows.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
+    session = { profile, color: first.color, queue, known, records: new Map(known.map((r) => [r.key, r])), visited: new Set(), scored: 0, hits: 0 };
     $("recall-count").textContent = "";
     $("recall").showModal();
     ask(first);
@@ -310,7 +321,7 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
   }
 
   function nextAction(d) {
-    const next = (d.queue ?? rows).find((r) => !d.visited.has(r.key) && (d.queue || r.due <= Date.now()));
+    const next = (d.queue ?? d.known).find((r) => !d.visited.has(r.key) && (d.queue || r.due <= Date.now()));
     if (next) action("Next position", () => { if (!d.loading) ask(next); });
     else action("Finish", () => $("recall").close());
   }
@@ -379,5 +390,6 @@ export function setupRepertoire({ snapshot, saveFile, goTo, open, filters, openG
     pickUp: (sq) => { session.picked = sq; draw(); }, drop: tap,
   });
   $("recall-board").onclick = (e) => tap(e.target.closest(".square")?.dataset.square);
-  return { leave, position, render, saveButton, markSaved, drill: (row) => start(row, [row]) };
+  return { leave, position, render, saveButton, markSaved, drill: (row) => start(row, [row]),
+    train: (first, known) => start(first, null, known) };
 }
