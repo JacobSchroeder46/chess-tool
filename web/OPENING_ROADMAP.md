@@ -62,10 +62,16 @@ saving. The game viewer marks prepared moves and deviations using the plan
 in effect when play started. The game list links to the first deviation.
 Drill flagged positions individually or as a set using today's choices.
 
-Next, mark the end of preparation separately from departures, preview
-existing choices alongside new additions and link Insights to the decision.
+Depth and execution marks the end of preparation separately from departures.
+Next, preview existing choices alongside new additions and link Insights to the decision.
 
 ## 4. Depth and execution
+
+Available now — typical move, sample and exclusions for four separate events:
+preparation running out, leaving a known plan, the first long think and the
+first costly move. Filter examples by move range, open any event on its exact
+board, and compare with the plan at game time or today's. Evaluation at moves
+5, 10 and 15, results by line and changes over time remain planned.
 
 Show typical move numbers for first departure, first slowdown and first
 significant mistake separately. Include games without an event in the

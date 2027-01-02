@@ -288,6 +288,11 @@
         <button id="browse-build" aria-pressed="false" aria-controls="tree-build">Build repertoire</button>
         <span id="perspective-note" class="hint"></span>
       </div>
+      <nav id="openings-links" class="insights-links" aria-label="Opening reports">
+        <button type="button" data-section="depth">Depth ↓</button>
+        <button type="button" data-section="weaknesses">Weaknesses ↓</button>
+        <button type="button" data-section="traps">Traps ↓</button>
+      </nav>
       <div id="tree">
         <div>
           <div id="tree-board" class="board" role="img"></div>
@@ -356,11 +361,15 @@
           </div>
         </div>
       </div>
-      <details>
+      <details id="depth">
+        <summary>Depth and execution</summary>
+        <div id="depth-content"></div>
+      </details>
+      <details id="weaknesses">
         <summary>Opening weaknesses (<span id="gaps-count">0</span>)</summary>
         <div id="gaps-content"></div>
       </details>
-      <details>
+      <details id="traps">
         <summary>Traps and recurring mistakes (<span id="traps-count">0</span>)</summary>
         <div id="traps-content"></div>
       </details>

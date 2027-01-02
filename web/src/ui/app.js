@@ -1160,6 +1160,11 @@ setUpOpenings({
     await openGame(id, startPly);
     $("board").scrollIntoView({ block: "nearest" });
   },
+  async analyze(color) {
+    const key = profile, { value, defaultValue } = $("batch-form").elements.depth;
+    renderBatch(await core("analyzeBatch", key, { ...filterParams(), color }, 500, value || defaultValue || 12, true));
+    pollBatch(key).catch(showError);
+  },
 });
 
 // --- Batch analysis --------------------------------------------------------

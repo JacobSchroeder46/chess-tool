@@ -323,6 +323,39 @@ td .move { white-space: nowrap; }
 .gap h3 .open { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; white-space: normal; }
 .gap h3 .open:hover { text-decoration: underline; }
 .gap h3 .hint { font-weight: 400; }
+#openings-links { margin-top: 8px; }
+#openings-view > details { scroll-margin-top: 8px; }
+#depth-content { display: grid; gap: 10px; min-width: 0; font-size: 14px; }
+.depth-controls { gap: 6px; }
+.depth-controls select { padding: 5px 8px; font-size: 14px; }
+.depth-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; }
+.depth-event { display: grid; gap: 1px; padding: 9px 11px; border-radius: 8px; text-align: left; white-space: normal; }
+.depth-event span { font-size: 13px; }
+.depth-event strong { font-size: 19px; }
+.depth-event small { color: var(--muted); font-size: 12px; }
+.depth-event[aria-pressed=true] { background: var(--selected); color: var(--text); }
+.depth-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+.depth-detail > :is(div, details) { width: 100%; }
+.depth-detail p { margin: 0; }
+.depth-ranges { display: grid; gap: 3px; max-width: 520px; }
+.depth-ranges button { display: grid; grid-template-columns: 92px 1fr 32px; gap: 8px; align-items: center; padding: 7px 8px; border-color: transparent; background: none; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums; }
+.depth-ranges button[aria-pressed=true] { background: var(--selected); border-color: var(--accent); color: var(--text); }
+.depth-ranges strong { text-align: right; }
+.depth-track { height: 8px; }
+.depth-track span { display: block; height: 100%; min-width: 1px; background: var(--win); border-radius: 0 4px 4px 0; }
+.depth-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; }
+.depth-card { display: grid; gap: 6px; width: 100%; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.depth-card > .bar { flex-wrap: nowrap; align-items: start; }
+.depth-card h3 { margin: 0; font-size: 14px; min-width: 0; }
+.depth-card .open { border: 0; padding: 4px 0; background: none; font-weight: 600; text-align: left; white-space: normal; }
+.depth-card .open:hover { text-decoration: underline; }
+.depth-prepare { flex: none; font-size: 13px; color: var(--accent); }
+.depth-game { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.depth-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.depth-chip { padding: 5px 9px; font-size: 13px; border-radius: 14px; font-variant-numeric: tabular-nums; }
+.depth-chip.current { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#depth .depth-method summary { font-size: 13px; color: var(--muted); font-weight: 400; margin: 0; }
+.depth-method p { margin-top: 5px; }
 dialog { max-width: min(440px, calc(100vw - 32px)); padding: 16px 20px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog h2 { margin: 0; }

@@ -24,6 +24,24 @@ repetition, trends, and backups. Only here:
   games reaching that move (20+ of the same color and time class). Result
   and scramble filters disable comparisons. Later play and opponent strength
   can affect scores.
+- **Openings → Depth and execution** shows how far your openings carry you
+  through your first 10, 15 or 20 moves from the usual starting position.
+  Each card is a separate question with its own sample. **Preparation ends**
+  at your first decision without a saved answer after a prepared move. **Left
+  your plan** is the first move outside your saved choices. **First long
+  think** uses 8 seconds in Bullet, 15 in Blitz, 30 in Rapid and 60 in Other
+  live, like Insights. **First costly move** uses the same loss as Opening
+  weaknesses. The typical move is the median over games where the event
+  happened. Games without it stay in the sample, split into those that got
+  through the chosen moves and those that ended sooner. A game is left out,
+  with the reason shown, if a missing clock, grade, start time or plan means
+  the first event can't be known. Select a card and a range of moves to
+  browse examples grouped by board. Each chip opens the game on that exact
+  decision, and returning to Openings brings you back to the example.
+  **Prepare →** opens the builder there. Plans are matched as they were when
+  each game began. Choose **Today's plan** to compare older games with your
+  current choices. The timing of two events doesn't show that one caused
+  the other.
 - **Insights → Suggest** jumps to a book decision in the selected opening,
   weighting repeated evaluation losses and how often you reached the board.
   **Openings → For you** checks moves for the side you chose. It looks at
@@ -421,6 +439,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-repertoire.mjs
     node scripts/check-openings.mjs
     node scripts/check-deviations.mjs
+    node scripts/check-depth.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -435,6 +454,8 @@ before merging dependency updates.
 
 The deviation check covers before and after dates, game flags, recall,
 and saving from a game or Explore. It supports `--webkit` and `--live`.
+The depth check covers exclusions, plan dates, example filters and opening
+the exact decision on narrow screens. It supports `--webkit` and `--live`.
 The opening check exercises the weakness report, reply coverage, move
 preferences and resume on a phone-sized screen. It supports `--webkit` and
 `--live` and uses synthetic games in a temporary browser context.
@@ -487,6 +508,7 @@ export a backup before and import it after.
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |
 | `src/core/puzzle-history.js` | Answers to puzzles, and when each comes back. |
 | `src/core/openings.js` | The opening tree, traps and opening weaknesses, by Zobrist hash. |
+| `src/core/opening-depth.js` | Where preparation ends or is left, the first long think and the first costly move. |
 | `src/core/practice.js`, `practice-session.js` | Play From Here: Stockfish as an opponent, and the practice game. |
 | `src/core/trends.js` | Sessions, tilt, time of day and opponents. |
 | `src/core/habits.js` | Joint schedule heatmap, per-control fatigue curve and break-rule check. |

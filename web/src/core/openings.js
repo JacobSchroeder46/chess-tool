@@ -16,18 +16,21 @@ const TRAP_PLIES = 20; // the first 10 moves of both sides
 const TRAP_CPL = 250; // a drop of 2.5 pawns...
 const TRAP_WIN_DROP = whiteChance({ cp: TRAP_CPL, mate: null }) - 50; // ...or as much in winning chances as that from an equal position
 const RECURRING = 2; // games
-const START = parsePosition(INITIAL_FEN);
+export const START = parsePosition(INITIAL_FEN);
 const SHOWN = 15;
 
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 const rounded = (value, round) => (value === null ? null : round(value));
 
 /** The matching games of one color with their positions, newest first. */
-async function load(archive, profile, params, color) {
+export async function loadLines(archive, profile, params, color) {
   if (!["white", "black"].includes(color)) throw new Error("The perspective should be white or black");
   const [games, lines] = await Promise.all([archive.find(profile, { ...params, color }), archive.lines(profile)]);
   return games.filter((game) => lines.get(game.id)?.zobrist.length).map((game) => ({ game, ...lines.get(game.id) }));
 }
+
+/** Whether the move played at this ply lost enough to count as a costly one. Needs its grade. */
+export const isCostly = ({ cpl, win_drop }, ply) => cpl[ply + 1] >= 100 || (win_drop[ply + 1] ?? 0) >= 10;
 
 const isOwnTurn = ({ game, black_first }, ply) => ((ply % 2 === 0) !== black_first ? "white" : "black") === game.color;
 
@@ -66,7 +69,7 @@ function movesTo(places, fen) {
 export async function openingTree(archive, profile, params, color, fen = INITIAL_FEN) {
   const hash = parsePosition(fen);
   const reached = [], next = [];
-  for (const line of await load(archive, profile, params, color)) {
+  for (const line of await loadLines(archive, profile, params, color)) {
     const seen = new Set(); // a game that repeats the position counts once for each different move
     for (let ply = line.zobrist.indexOf(hash); ply >= 0; ply = line.zobrist.indexOf(hash, ply + 1)) {
       if (!seen.size) reached.push({ line, ply });
@@ -83,7 +86,7 @@ export async function openingTree(archive, profile, params, color, fen = INITIAL
 
 // --- Traps and weaknesses -------------------------------------------------
 export async function openingReport(archive, profile, params, color) {
-  const lines = await load(archive, profile, params, color);
+  const lines = await loadLines(archive, profile, params, color);
   const judge = judgesByScore(cleanFilters(params));
   const standard = lines.filter((line) => line.zobrist[0] === START);
   const traps = findTraps(lines), { mistakes, depth } = firstMistakes(standard);
@@ -164,7 +167,7 @@ function firstMistakes(lines) {
       const position = positions.get(key);
       if (!seen.has(key)) position.games++;
       seen.add(key);
-      if (missed || (loss < 100 && (line.win_drop[ply + 1] ?? 0) < 10)) continue;
+      if (missed || !isCostly(line, ply)) continue;
       missed = true;
       moves.push(1 + Math.floor(ply / 2));
       position.places.push({ line, ply, loss });

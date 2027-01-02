@@ -3,6 +3,7 @@
 import { drawBoard } from "./board.js";
 import { offerExplore } from "./explore.js";
 import { createBook } from "./book.js";
+import { setupDepth } from "./opening-depth.js";
 import { setupRepertoire } from "./repertoire.js";
 import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
@@ -16,7 +17,7 @@ let root; // FEN the path starts from; undefined for the normal starting positio
 let path = []; // moves up to the position shown: [{san, from, to, number, color, fen}]
 let tree = null; // the position shown, as last received
 let picked = null;
-let book, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
+let book, depth, repertoire, mode = "book", choices = [], context = "", panelRequest = 0;
 
 const perspective = () => page.filters().color ?? chosen;
 const snapshot = () => ({ profile: page.profile(), color: perspective(), root: root ?? INITIAL_FEN, path, tree, choices });
@@ -35,6 +36,18 @@ export function setUpOpenings(parts) {
     saveFile: page.saveFile, goTo, filters: page.filters, openGame: page.openGame,
     open: () => { mode = "repertoire"; return renderPanel(); },
   });
+  depth = setupDepth({
+    profile: page.profile, filters: page.filters, color: perspective, openGame: page.openGame, analyze: page.analyze,
+    goTo: showPosition,
+  });
+  for (const link of $("openings-links").querySelectorAll("button")) {
+    link.onclick = () => {
+      const section = $(link.dataset.section);
+      section.open = true;
+      section.scrollIntoView({ block: "start" });
+      section.querySelector("summary").focus({ preventScroll: true });
+    };
+  }
   for (const key of modes) {
     $("browse-" + key).onclick = guard(() => {
       mode = key;
@@ -73,6 +86,7 @@ export function drillDecision(row) {
 /** Back to the starting position, for another profile. */
 export function resetOpenings() {
   stopExplorer();
+  depth?.reset();
   chosen = "white";
   mode = "book";
   context = "";
@@ -83,6 +97,7 @@ export function resetOpenings() {
 
 /** Show the position after these moves, seen by the given color. */
 export function exploreFrom(moves, start, color, reason = "") {
+  depth.stay();
   root = start;
   path = moves;
   mode = reason ? "style" : "book";
@@ -108,7 +123,7 @@ export async function loadOpenings() {
   $("perspective-note").textContent = locked ? `The Color filter is set to ${capital(locked)}.` : "";
   await loadTree(); // first, because it is what the player looks at
   if (mine !== reportRequest) return;
-  const report = await core("openingReport", page.profile(), page.filters(), color);
+  const [report] = await Promise.all([core("openingReport", page.profile(), page.filters(), color), depth.refresh()]);
   if (mine === reportRequest) renderReport(report);
 }
 
@@ -128,6 +143,12 @@ function goTo(moves, start) {
   root = start;
   path = moves;
   return loadTree();
+}
+/** Show a position from a report, with the panel that helps there. */
+async function showPosition(moves, start, panel = mode) {
+  mode = panel;
+  await goTo(moves, start);
+  $("tree").scrollIntoView({ block: "start" });
 }
 const play = (move) => goTo([...path, move], root);
 const back = () => (path.length ? goTo(path.slice(0, -1), root) : undefined);
@@ -287,11 +308,7 @@ function renderReport(report) {
       hint(evidence),
       el("div", { className: "bar" },
         el("button", { textContent: "Open game", onclick: guard(() => page.openGame(item.game_id, item.ply)) }),
-        el("button", { className: "suggest", textContent: "Prepare →", onclick: guard(async () => {
-          mode = "build";
-          await goTo(item.path, item.root);
-          $("tree").scrollIntoView({ block: "start" });
-        }) })),
+        el("button", { className: "suggest", textContent: "Prepare →", onclick: guard(() => showPosition(item.path, item.root, "build")) })),
       table([mistake ? "Costly move" : "Your move", "Games", "Score", "Avg. CPL"], item.responses.map((move) =>
         el("tr", {}, ...cells(numbered(move, true), move.games, percent(move.score), cpl(move.cpl))))));
   };
