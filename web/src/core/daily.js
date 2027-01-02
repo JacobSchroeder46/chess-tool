@@ -7,6 +7,7 @@ import { motifs } from "./motifs.js";
 import { acceptable } from "./lesson.js";
 import { opponentOf } from "./filters.js";
 import { legalMoves } from "./legal.js";
+import { openingNeeds } from "./openings.js";
 
 // Pick one observable motif per position. A generic capture or quiet move is
 // still a useful puzzle, but too broad to call a test of the same tactic.
@@ -46,10 +47,12 @@ export async function dailyPlan(archive, profile, goal = 10) {
   const [{ puzzles, attempts, trained, last, seen }, studies, repertoire] = await Promise.all([
     puzzleData(archive, profile), reviewInbox(archive, profile, {}), repertoireList(archive, profile),
   ]);
+  const { met, weak } = await openingNeeds(archive, profile, repertoire.map((r) => r.key));
+  const repairs = new Map(weak.map((item) => [item.key, item]));
   const now = Date.now(), midnight = new Date(now).setHours(0, 0, 0, 0);
   const states = puzzleStates(attempts), done = new Set(), known = new Set(seen);
-  const buckets = { test: [], review: [], retry: [], opening: [], puzzle: [] };
-  const completed = { test: 0, review: 0, retry: 0, opening: 0, puzzle: 0 };
+  const buckets = { test: [], review: [], retry: [], opening: [], repair: [], puzzle: [] };
+  const completed = { test: 0, review: 0, retry: 0, opening: 0, repair: 0, puzzle: 0 };
   function credit(type, key, at) {
     if (at >= midnight && at <= now && !done.has(key)) {
       completed[type]++;
@@ -58,7 +61,7 @@ export async function dailyPlan(archive, profile, goal = 10) {
   }
   const prior = new Set();
   for (const a of attempts) {
-    credit(a.test ? "test" : prior.has(a.position) ? "retry" : "puzzle", a.position, a.attempted_at * 1000);
+    credit(a.test ? "test" : repairs.has(a.position) ? "repair" : prior.has(a.position) ? "retry" : "puzzle", a.position, a.attempted_at * 1000);
     prior.add(a.position);
   }
   for (const s of studies) {
@@ -75,7 +78,14 @@ export async function dailyPlan(archive, profile, goal = 10) {
     known.add(r.key);
     for (const a of r.attempts) credit("opening", r.key, a.at);
     if (r.due <= now) buckets.opening.push({ type: "opening", key: r.key, due: r.due,
-      root: r.root, path: r.path, color: r.color, updated: r.updated });
+      root: r.root, path: r.path, color: r.color, updated: r.updated, met: met.get(r.key) ?? 0 });
+  }
+  // A first costly move that keeps coming back. Answers are kept as puzzle
+  // attempts, so it returns on the same schedule and is in every backup.
+  for (const item of weak) {
+    const state = states.get(item.key);
+    if (state && !state.due) continue;
+    buckets.repair.push({ type: "repair", ...item, due: state?.due_at * 1000 || 0, previous: last.get(item.key)?.attempted_at ?? null, test: null });
   }
   // Leave one different example for tomorrow, even in a long session.
   // The ordinary Puzzles tab remains available for unrestricted practice.
@@ -83,6 +93,7 @@ export async function dailyPlan(archive, profile, goal = 10) {
   let unlock = null;
   for (const p of puzzles.values()) {
     const key = p.position, state = states.get(key);
+    if (repairs.has(key)) continue;
     if (state && !state.due) continue;
     const first = trained.get(p.theme)?.first;
     const candidate = !state && !known.has(key) && first;
@@ -98,7 +109,9 @@ export async function dailyPlan(archive, profile, goal = 10) {
   }
   buckets.retry.sort(byDue);
   buckets.review.sort(byDue);
-  buckets.opening.sort(byDue);
+  // Reviews before new answers, and those your games reach most before the others.
+  buckets.opening.sort((a, b) => Number(!a.due) - Number(!b.due) || b.met - a.met || a.due - b.due);
+  buckets.repair.sort((a, b) => Number(!a.due) - Number(!b.due) || b.games - a.games || a.ply - b.ply);
   buckets.puzzle.sort((a, b) => b.drop - a.drop);
   buckets.test.sort((a, b) => trained.get(a.test).tests - trained.get(b.test).tests || b.drop - a.drop);
   // Recompute after each answer. Prefer fewer completed items within the

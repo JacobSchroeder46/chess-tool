@@ -1,4 +1,5 @@
 // Disposable browser profiles, synthetic game. Never open the player's real archive.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright-core";
@@ -15,7 +16,7 @@ const pgn = [
 let browser, page;
 const errors = [];
 const get = (id) => page.locator(id);
-const click = (id) => get(id).click();
+const click = async (id) => { await openMenu(page, id); await get(id).click(); };
 const wait = (id, hasText) => get(id).filter({ hasText }).waitFor();
 const upload = (data) => page.setInputFiles("#backup-form input", {
   name: "profile.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)),

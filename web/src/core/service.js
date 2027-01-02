@@ -13,7 +13,7 @@ import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.j
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
 import { LiveAnalysis } from "./live.js";
-import { reviewInbox, storeStudy, studyList } from "./studies.js";
+import { expandLine, reviewInbox, storeStudy, studyList } from "./studies.js";
 import { openingReport, openingTree } from "./openings.js";
 import { depthRoutes, openingDepth } from "./opening-depth.js";
 import { openingPositions } from "./opening-positions.js";
@@ -208,7 +208,10 @@ export function createService({ db, createEngine, exclusively, onChange, network
         }
         if (id !== dailyRequest) return null;
         exercise = { id, profile, next, unscored: Boolean(replay) };
-        return { type: next.type, id, fen, chess960 };
+        // How the board came about. Never what was played there, which would give the answer away.
+        const about = next.path === undefined ? {} : { line: expandLine(next.root, next.path, false).map(({ san, color, number }) => ({ san, color, number })),
+          ...(next.type === "repair" ? { games: next.games, reached: next.reached } : {}) };
+        return { type: next.type, id, fen, chess960, ...about };
       },
       answerDaily: async (profile, id, guess, timeTaken, assisted = false) => {
         const item = exercise;
@@ -230,7 +233,8 @@ export function createService({ db, createEngine, exclusively, onChange, network
           const result = await checkGuess(archive, profile,
             { gameId, ply, guess, expectedPosition: position, timeTaken: item.unscored ? null : timeTaken,
               daily: { previous, test } }, createEngine, SECONDS_PER_POSITION);
-          return { ...result, test, lesson: { gameId, ply, position, guess } };
+          const opening = next.type === "repair" ? { root: next.root, path: expandLine(next.root, next.path, false) } : null;
+          return { ...result, test, opening, lesson: { gameId, ply, position, guess } };
         } catch (error) {
           item.busy = false;
           throw error;

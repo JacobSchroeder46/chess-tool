@@ -1,4 +1,5 @@
 // Run after npm run build with local Chrome and playwright-core available.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -24,7 +25,7 @@ const server = await preview({ preview: { host: "127.0.0.1", port: 45184 } });
 let browser, page;
 const errors = [];
 const get = (id) => page.locator(id);
-const click = (id) => get(id).click();
+const click = async (id) => { await openMenu(page, id); await get(id).click(); };
 const wait = (id, hasText) => get(id).filter({ hasText }).waitFor();
 
 try {
@@ -94,7 +95,8 @@ try {
   await click("#new-form button");
   await wait("#count", "0 games");
   await click("#tab-trends");
-  await wait("#trends-content", "No live games match these filters.");
+  await get("#trends-content").filter({ hasText: "No live games match these filters." }).waitFor({ state: "attached" });
+  await wait("#start-card", "Where are your games?");
 
   assert.deepEqual(errors, []);
   console.log("Trends heatmap, fatigue and break-rule browser checks passed.");

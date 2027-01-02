@@ -1,4 +1,5 @@
 // Run after npm run build with local Chrome and playwright-core available.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -54,7 +55,7 @@ const server = live ? null : await preview({ preview: { host: "127.0.0.1", port:
 let browser, page;
 const errors = [];
 const get = (id) => page.locator(id);
-const click = (id) => get(id).click();
+const click = async (id) => { await openMenu(page, id); await get(id).click(); };
 const wait = (id, hasText) => get(id).filter({ hasText }).waitFor();
 
 try {
@@ -284,7 +285,8 @@ try {
   await click("#new-form button");
   await wait("#count", "0 games");
   await click("#tab-insights");
-  await wait("#insights", "No finished games match these filters.");
+  await get("#insights").filter({ hasText: "No finished games match these filters." }).waitFor({ state: "attached" });
+  await wait("#start-card", "Where are your games?");
   assert.equal(await get(".clock-report").count(), 0);
 
   assert.deepEqual(errors, []);

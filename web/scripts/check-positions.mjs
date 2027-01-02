@@ -1,4 +1,5 @@
 // Positions after moves 5, 10 and 15 with synthetic games. Use --live for the site.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chromium, webkit } from "playwright-core";
@@ -40,7 +41,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const get = (s) => page.locator(s);
-  const tap = (s) => get(s).tap();
+  const tap = async (s) => { await openMenu(page, s); await get(s).tap(); };
   const wait = (s, hasText) => get(s).filter({ hasText }).first().waitFor();
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "scrolls sideways");
   const shot = async (name) => {

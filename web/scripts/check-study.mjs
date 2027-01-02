@@ -1,4 +1,5 @@
 // Run after npm run build with local Chrome and playwright-core available.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -14,7 +15,7 @@ const server = await preview({ preview: { host: "127.0.0.1", port: 45179 } });
 let browser, page;
 const errors = [];
 const get = (id) => page.locator(id);
-const click = (id) => get(id).click();
+const click = async (id) => { await openMenu(page, id); await get(id).click(); };
 const wait = (id, hasText) => get(id).filter({ hasText }).waitFor();
 async function fresh() {
   page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
@@ -161,7 +162,7 @@ try {
   await get("#practice").waitFor();
   assert(!await get("#top-lines").isVisible());
   await click("#practice-save");
-  await wait("#practice-saved", "Saved to Review");
+  await wait("#practice-saved", "Saved for review");
   await click("#practice-exit");
   await wait("#review-attempts", "Attempt 1");
   await click("#end-line");

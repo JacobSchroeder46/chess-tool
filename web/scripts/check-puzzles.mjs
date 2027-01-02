@@ -1,5 +1,6 @@
 // Optional browser regression test for the built site. See web/README.md.
 // Uses a fresh browser context, synthetic PGNs and a matching backup, no accounts.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -63,7 +64,7 @@ async function check(page) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   const get = (selector) => page.locator(selector);
-  const click = (selector) => get(selector).click();
+  const click = async (selector) => { await openMenu(page, selector); await get(selector).click(); };
   const wait = (selector, hasText) => get(selector).filter({ hasText }).waitFor();
   const create = async (name) => {
     await page.fill("#new-form input", name);
@@ -73,7 +74,7 @@ async function check(page) {
   const inputs = fixtures();
   await create("Tester");
   await click("#tab-puzzles");
-  await wait("#puzzles-text", "Sync or import");
+  await wait("#start-card", "Where are your games?");
   await click("#show-import");
   await page.setInputFiles("#pgn-form input[type=file]", inputs.games);
   await click("#pgn-form button");
@@ -194,7 +195,7 @@ async function check(page) {
   assert.equal(await get("#scrub").inputValue(), "0");
   await click("#show-new");
   await create("Empty");
-  await wait("#puzzles-text", "Sync or import");
+  await wait("#start-card", "Where are your games?");
   assert.equal(await get("#puzzle-list li").count(), 0);
   assert.equal(await get("#puzzle-progress").innerText(), "");
   await page.selectOption("#profile", "tester");

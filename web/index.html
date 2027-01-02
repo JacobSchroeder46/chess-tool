@@ -10,21 +10,26 @@
 </head>
 <body>
 <header>
-  <h1><img src="./piece/wN.svg" width="32" height="32" alt=""> Chess archive</h1>
-  <label id="profile-picker" hidden>Profile <select id="profile"></select></label>
-  <button id="sync" class="primary" hidden>Sync New Games</button>
+  <h1><img src="./piece/wN.svg" width="32" height="32" alt=""> <span>Chess archive</span></h1>
+  <label id="profile-picker" hidden><span>Profile</span> <select id="profile" aria-label="Profile"></select></label>
+  <button id="sync" class="primary" hidden>Get new games</button>
   <span id="sync-state" class="status" role="status"></span>
   <span class="spacer"></span>
-  <button id="show-import" title="Import Lichess games or PGN" aria-expanded="false" aria-controls="import-panel" hidden>Import</button>
-  <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
-  <button id="show-shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-  <button id="show-new" aria-expanded="false" aria-controls="new-form">New Profile</button>
+  <button id="show-shortcuts" title="Help (?)">Help</button>
+  <button id="show-menu" aria-label="More" aria-expanded="false" aria-controls="header-menu" hidden>☰</button>
+  <div id="header-menu">
+    <button id="show-import" title="Add games from Lichess or a PGN file" aria-expanded="false" aria-controls="import-panel" hidden>Add games</button>
+    <button id="show-backup" aria-expanded="false" aria-controls="backup-form" hidden>Backup</button>
+    <button id="show-new" aria-expanded="false" aria-controls="new-form" hidden>New profile</button>
+  </div>
 </header>
 
 <form id="new-form" class="panel" hidden>
-  <label>Chess.com username <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
-  <button class="primary">Create profile</button>
-  <p class="hint">Your profile saves automatically in this browser on this device. Use Backup to keep a portable copy of your progress. Games come straight from Chess.com and Lichess. Stockfish runs on your computer.</p>
+  <div id="welcome"><h2>Learn from your own chess games</h2>
+    <p>Replay them, see which mistakes repeat, and practice the fixes.</p></div>
+  <label>Your chess username <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
+  <button class="primary">Continue</button>
+  <p class="hint">The name you play under on Chess.com or Lichess. There is no account or password: everything stays in this browser, and Backup saves a copy.</p>
 </form>
 
 <div id="import-panel" class="panel" hidden>
@@ -76,13 +81,23 @@
   <pre id="sync-log"></pre>
 </details>
 
-<main id="main" hidden>
+<main id="main" data-view="games" hidden>
+  <div role="tablist" aria-label="Main menu">
+    <button role="tab" id="tab-games" data-view="games" aria-controls="games-view" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg><span>Games</span></button>
+    <button role="tab" id="tab-openings" data-view="openings" aria-controls="openings-view" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg><span>Openings</span></button>
+    <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.300-1 2H9c0-.7-.3-1.300-1-2z"/></svg><span>Puzzles</span></button>
+    <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Train</span></button>
+    <button role="tab" id="tab-insights" data-view="insights" aria-controls="insights" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20V10"/></svg><span>Insights</span></button>
+    <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-6 4 3 7-8M15 6h5v5"/></svg><span>Trends</span></button>
+  </div>
   <section aria-label="Games">
     <div class="bar" id="library-bar">
-      <strong id="count" role="status"></strong>
+      <h2 id="view-title">Games</h2>
+      <span id="count" role="status"></span>
       <span class="spacer"></span>
       <button id="show-filters" aria-expanded="false" aria-controls="filter-panel">Filters</button>
       <button id="show-batch" aria-expanded="false" aria-controls="batch-form">Analyze games</button>
+      <p id="view-about" class="hint"></p>
     </div>
     <div id="filter-panel" hidden>
     <div class="bar" id="saved-bar">
@@ -170,13 +185,15 @@
       <span id="batch-text" role="status"></span>
       <button id="batch-cancel">Cancel</button>
     </div>
-    <div role="tablist" aria-label="Views">
-      <button role="tab" id="tab-games" data-view="games" aria-controls="games-view" aria-selected="true">Games</button>
-      <button role="tab" id="tab-insights" data-view="insights" aria-controls="insights" aria-selected="false" tabindex="-1">Insights</button>
-      <button role="tab" id="tab-openings" data-view="openings" aria-controls="openings-view" aria-selected="false" tabindex="-1">Openings</button>
-      <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1">Trends</button>
-      <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1">Puzzles</button>
-      <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1">Review</button>
+    <div id="start-card" class="card" hidden>
+      <h2>Where are your games?</h2>
+      <p class="hint">They download straight into this browser. A long history can take a few minutes.</p>
+      <div class="start-choices">
+        <button id="start-chesscom" class="primary">Get them from Chess.com</button>
+        <button id="start-lichess">Get them from Lichess</button>
+        <button id="start-pgn">Open a PGN file</button>
+        <button id="start-restore">Restore a backup</button>
+      </div>
     </div>
     <div id="review" role="tabpanel" aria-labelledby="tab-review" hidden>
       <section id="daily" aria-labelledby="daily-title">
@@ -268,12 +285,7 @@
       <div id="review-list"></div>
     </div>
     <div id="games-view" role="tabpanel" aria-labelledby="tab-games">
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Players</th><th>Result</th><th>Time</th><th>Opening</th><th title="Your moves with 60 seconds or less left">≤60s</th></tr></thead>
-        <tbody id="games"></tbody>
-      </table>
-    </div>
+    <table id="game-list" aria-label="Your games"><tbody id="games"></tbody></table>
     <div class="bar" id="pager">
       <button id="newer">Newer</button><span id="page"></span><button id="older">Older</button>
     </div>
@@ -439,9 +451,13 @@
   </section>
 
   <section id="viewer" aria-label="Selected game">
-    <div id="no-game"><img src="./piece/wN.svg" alt="" width="58" height="58"><h2>Choose a game to analyze</h2>
-      <p class="hint">Or explore a new line from the starting position.</p><button id="start-book">Explore openings</button></div>
+    <div id="no-game"><img src="./piece/wN.svg" alt="" width="58" height="58"><h2 id="no-game-title">Choose a game</h2>
+      <p class="hint" id="no-game-about"></p><button id="start-book">Explore openings</button></div>
     <div id="game" hidden>
+      <div class="bar" id="game-bar">
+        <button id="back-games">← Games</button><span class="spacer"></span>
+        <button id="game-newer" aria-label="Newer game">↑ Newer</button><button id="game-older" aria-label="Older game">↓ Older</button>
+      </div>
       <div class="board-row">
         <div class="board-column">
           <div class="player" id="top-player"><span class="name"></span><span class="clock"></span></div>
@@ -452,11 +468,11 @@
           <div class="player" id="bottom-player"><span class="name"></span><span class="clock"></span></div>
           <div id="live-score" class="full-game" role="status" hidden></div>
           <div class="controls">
-            <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮</button>
+            <button id="first" class="full-game" aria-label="First position" title="First (Home)">⏮&#xFE0E;</button>
             <button id="prev" class="full-game" aria-label="Previous move" title="Previous (←)">◀</button>
             <button id="play" class="full-game" title="Play or pause (Space)">Play</button>
             <button id="next" class="full-game" aria-label="Next move" title="Next (→)">▶</button>
-            <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭</button>
+            <button id="last" class="full-game" aria-label="Last position" title="Last (End)">⏭&#xFE0E;</button>
             <button id="flip" title="Flip board (F)">Flip</button>
             <button id="board-explore" hidden>Explore</button>
           </div>
@@ -564,7 +580,7 @@
           </div>
           <div id="study-continuations" class="bar full-game"></div>
           <div id="promotion" class="line" hidden></div>
-          <div class="switcher full-game" role="group" aria-label="Board panel">
+          <div id="switcher" class="switcher full-game" role="group" aria-label="Board panel">
             <button id="show-moves" aria-pressed="true">Moves</button>
             <button id="show-book" aria-pressed="false">Book</button>
             <button id="show-tools" aria-pressed="false">Tools</button>
@@ -697,7 +713,7 @@
   </form>
   <p id="daily-feedback" role="status"></p>
   <div class="bar" id="daily-actions" hidden>
-    <button id="daily-compare">Compare lines</button><span class="spacer"></span>
+    <button id="daily-compare">Compare lines</button><button id="daily-prepare" hidden>Save an answer →</button><span class="spacer"></span>
     <button class="primary" id="daily-next">Next</button>
   </div>
   <p class="hint" id="daily-tally"></p>
@@ -776,7 +792,7 @@
     <div id="endgame-review-actions" class="bar">
       <button id="endgame-check-sf" hidden>Check with Stockfish</button>
       <button id="endgame-analyze-game" hidden>Analyze game</button>
-      <button id="endgame-save-review">Save to Review</button>
+      <button id="endgame-save-review">Save for review</button>
       <button id="endgame-retry">Try again</button>
       <button id="endgame-switch-review">Switch side</button>
       <button id="endgame-open-game">Open game</button>
@@ -807,7 +823,21 @@
   </div>
 </dialog>
 <dialog id="shortcuts" aria-labelledby="shortcuts-title">
-  <form method="dialog" class="bar"><h2 id="shortcuts-title">Keyboard shortcuts</h2><span class="spacer"></span><button>Close</button></form>
+  <form method="dialog" class="bar"><h2 id="shortcuts-title">Help</h2><span class="spacer"></span><button>Close</button></form>
+  <dl class="help-list">
+    <dt>Games</dt><dd>Open one to replay it. <b>Analyze game</b> finds the mistakes.</dd>
+    <dt>Openings</dt><dd>See what you play, and save the moves you want to remember.</dd>
+    <dt>Puzzles</dt><dd>Positions from your own analyzed games where you missed something.</dd>
+    <dt>Train</dt><dd>A short daily mix of whatever needs practice, plus positions you saved.</dd>
+    <dt>Insights</dt><dd>Which openings, phases and time habits cost you most.</dd>
+    <dt>Trends</dt><dd>How your results change by session, day and month.</dd>
+  </dl>
+  <h3>Every board</h3>
+  <p>Tap a piece, then a square, to try a move. <b>Explore</b> opens a free board where nothing is scored. <b>Reset</b> goes back to where you started.</p>
+  <h3>Your data</h3>
+  <p>Games and progress are kept in this browser only. Clearing its data removes them, so save a <b>Backup</b> now and then. A backup also moves everything to another device.</p>
+  <div id="keyboard-help">
+  <h3>Keyboard shortcuts</h3>
   <dl>
     <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next move</dd>
     <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First / last position</dd>
@@ -819,6 +849,7 @@
     <dt><kbd>?</kbd></dt><dd>Show or hide this list</dd>
   </dl>
   <p class="hint">In Openings, <kbd>←</kbd> goes back a move and <kbd>Home</kbd> to the start. In puzzles and practice only <kbd>F</kbd> and <kbd>?</kbd> work. All are off while you type.</p>
+  </div>
 </dialog>
 <footer class="hint">
   <span id="source" hidden><a id="source-link" rel="noopener noreferrer">Source code</a>.</span>

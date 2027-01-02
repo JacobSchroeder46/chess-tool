@@ -9,13 +9,15 @@ import { groupBy, judgesByScore, orderBy, results } from "./coaching.js";
 import { cleanFilters, opponentOf, ratings } from "./filters.js";
 import { legalMoves } from "./legal.js";
 import { replay } from "./pgn.js";
-import { parsePosition } from "./position.js";
+import { parsePosition, positionKey } from "./position.js";
 import { tenth, whiteChance } from "./quality.js";
 
 const TRAP_PLIES = 20; // the first 10 moves of both sides
 const TRAP_CPL = 250; // a drop of 2.5 pawns...
 const TRAP_WIN_DROP = whiteChance({ cp: TRAP_CPL, mate: null }) - 50; // ...or as much in winning chances as that from an equal position
 const RECURRING = 2; // games
+const WEAK = 15; // recurring mistakes per color offered in Daily
+const MET_PLIES = 60; // how far into a game a saved board is looked for
 export const START = parsePosition(INITIAL_FEN);
 const SHOWN = 15;
 
@@ -119,6 +121,32 @@ export async function openingReport(archive, profile, params, color) {
       };
     }),
   };
+}
+
+/**
+ * For Daily: the boards where a first costly move keeps coming back, for both
+ * colors, and how many games reached each of the given saved boards.
+ */
+export async function openingNeeds(archive, profile, savedKeys) {
+  const saved = new Map(savedKeys.map((key) => [parsePosition(key), key])), met = new Map(), found = [];
+  for (const color of ["white", "black"]) {
+    const lines = await loadLines(archive, profile, {}, color);
+    for (const line of lines) {
+      for (const hash of saved.size ? new Set(line.zobrist.slice(0, MET_PLIES)) : []) {
+        if (saved.has(hash)) met.set(saved.get(hash), (met.get(saved.get(hash)) ?? 0) + 1);
+      }
+    }
+    const standard = lines.filter((line) => line.zobrist[0] === START && line.game.rules === "chess");
+    // A board with a saved answer belongs to opening recall instead.
+    found.push(...firstMistakes(standard).mistakes.filter(({ example: { line, ply } }) => !saved.has(line.zobrist[ply])).slice(0, WEAK));
+  }
+  const pgns = await archive.pgns([...new Set(found.map(({ example }) => example.line.game.id))]);
+  const weak = found.map(({ places, example: { line, ply }, reached }) => {
+    const { fens, moves } = replay(pgns.get(line.game.id));
+    return { key: positionKey(fens[ply]), gameId: line.game.id, ply: ply + 1, games: places.length, reached,
+      root: fens[0], path: moves.slice(0, ply).map(({ uci }) => uci).join(" ") };
+  });
+  return { met, weak: weak.sort(orderBy(({ games, ply }) => [-games, ply])) };
 }
 
 /** One place per game for every key, in groups. `key(line, ply)` is null for plies that don't matter. */

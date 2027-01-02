@@ -1,5 +1,6 @@
 // Run after npm run build. Use --webkit for Playwright WebKit or --live
 // to check the deployed site in a disposable browser profile.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright-core";
 import { preview } from "vite";
@@ -25,7 +26,7 @@ try {
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-  const tap = (selector) => page.locator(selector).tap();
+  const tap = async (selector) => { await openMenu(page, selector); await page.locator(selector).tap(); };
   const waitCount = (n) => page.locator("#count").filter({ hasText: `${n} games` }).waitFor();
   const checkTrends = async (n) => {
     const count = page.locator("#trends-content .tile strong").first();

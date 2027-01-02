@@ -354,6 +354,6 @@ export function initStudy(parts) {
     const result = !p.over ? "In progress" : !p.over.winner ? "Draw" : p.over.winner === side ? "Win" : "Loss";
     const attempt = { at, side, level, prediction, target, result, hints, undos, path: pathOf(p.moves) };
     await store({ ...s, attempts: [...s.attempts.filter((a) => a.at !== at), attempt] });
-    if (page.state().practice === p) $("practice-saved").textContent = "Saved to Review. Exit practice to replay your moves.";
+    if (page.state().practice === p) $("practice-saved").textContent = "Saved for review. Exit practice to replay your moves.";
   });
 }

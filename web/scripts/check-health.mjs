@@ -1,4 +1,5 @@
 // Openings → Repertoire health and focused practice with synthetic games. Use --live for the site.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { INITIAL_FEN } from "chessops/fen";
@@ -35,7 +36,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const get = (s) => page.locator(s);
-  const tap = (s) => get(s).first().tap();
+  const tap = async (s) => { await openMenu(page, s); await get(s).first().tap(); };
   const wait = (s, hasText) => get(s).filter({ hasText }).first().waitFor();
   const act = (text) => get("#recall-actions button").filter({ hasText: text }).first().tap();
   const answer = async (san) => { await get("#recall-input").fill(san); await tap("#recall-form button.primary"); };
@@ -84,7 +85,8 @@ try {
   await wait("#tree-build h2", "What will you play as White?");
   await wait("#tree-path", "c5");
   await tap("#tree-reset");
-  for (let i = 0; i < 4 && !(await get("#opening-next p").innerText()).includes("no saved answer"); i++) await tap(".next-other");
+  // The suggestion joins the others once coverage is worked out, so go around until it is there.
+  for (let i = 0; i < 20 && !(await get("#opening-next p").innerText()).includes("no saved answer"); i++) { await tap(".next-other"); await page.waitForTimeout(100); }
   await wait("#opening-next p", "After 1. e4 c5 you have no saved answer. It came up in 3 games.");
 
   // An example opens its game on the move, and comes back to the same list.

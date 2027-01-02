@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { INITIAL_FEN } from "chessops/fen";
 import { readBoards } from "../src/core/pgn.js";
 import { gradeGame } from "../src/core/quality.js";
-import { chesscomRecord, setUp } from "./helpers.js";
+import { chesscomRecord, openingArchive, setUp } from "./helpers.js";
 
 // Variations of Qxf7 mate. The same board can be seen in more than one
 // archive game. Include both successful moves and misses after training.
@@ -117,4 +117,46 @@ it("credits one board per local day, records opening recall, and keeps the daily
   await seed(midnight);
   expect((await plan()).done).toBe(2);
   await expect(core("dailyPlan", "tester", 1)).rejects.toThrow("daily goal");
+});
+
+// A first costly move on move 2 after 1. e4 c5, twice, and a repertoire that two of the games reach.
+async function openings() {
+  const app = await openingArchive([
+    { moves: "e4 c5 a3 d6", cps: [0, 0, 0, -130] }, { moves: "e4 c5 h3 d6", cps: [0, 0, 0, -130] },
+    { moves: "e4 e5 Nf3 Nc6", cps: [0] }, { moves: "e4 e5 Nf3 d6", cps: [0] }, { moves: "e4 e6 d4 d5", cps: [0] },
+  ]);
+  const save = (rows) => app.core("importUserData", "tester", { format: "chess-archive-user-data", version: 1,
+    games: [], saved_filters: [], puzzle_attempts: [], analyses: [],
+    repertoire: rows.map(([path, uci]) => ({ root: INITIAL_FEN, path, updated: 1e12, attempts: [], choices: [{ uci, plan: "" }] })) });
+  return { ...app, save, plan: () => app.core("dailyPlan", "tester", 5), start: () => app.core("beginDaily", "tester", 5) };
+}
+
+it("brings back a recurring opening mistake, without giving away what was played", async () => {
+  const { core, plan, start } = await openings();
+  expect((await plan()).remaining).toEqual({ repair: 1 });
+  const task = await start();
+  expect(task).toMatchObject({ type: "repair", games: 2, reached: 2, line: [{ san: "e4" }, { san: "c5" }] });
+  expect(JSON.stringify(task)).not.toMatch(/a2a3|h2h3|"a3"|"h3"/);
+  // Closing without an answer keeps it in the plan.
+  expect((await plan()).remaining).toEqual({ repair: 1 });
+  const again = await start();
+  const answer = await core("answerDaily", "tester", again.id, null, 900);
+  expect(answer).toMatchObject({ correct: false, opening: { root: INITIAL_FEN, path: [{ san: "e4" }, { san: "c5" }] } });
+  // Counted once today, and kept in the backup like any other attempt.
+  expect(await plan()).toMatchObject({ done: 1, remaining: {} });
+  expect((await core("exportUserData", "tester")).puzzle_attempts).toMatchObject([{ result: "revealed" }]);
+});
+
+it("leaves a board with a saved answer to opening recall", async () => {
+  const { save, plan } = await openings();
+  await save([["e2e4 c7c5", "g1f3"]]);
+  expect((await plan()).remaining).toEqual({ opening: 1 });
+});
+
+it("asks for the saved positions that games reach most first", async () => {
+  const { save, start } = await openings();
+  await save([["e2e4 c7c6", "d2d4"], ["e2e4 e7e6", "d2d4"], ["e2e4 e7e5", "g1f3"], ["e2e4 c7c5", "g1f3"]]);
+  const task = await start();
+  expect(task.type).toBe("opening");
+  expect(task.line.at(-1).san).toMatch(/^(e5|c5)$/); // two games each
 });

@@ -7,8 +7,14 @@ export function setupLive(parts) {
   page = parts;
   const narrow = matchMedia("(max-width: 600px)");
   const placeLines = () => {
-    if (narrow.matches) $("graph").before($("line"), $("top-lines"));
-    else $("study-continuations").before($("line"), $("top-lines"));
+    // On a phone the moves and the next action come right under the board.
+    const panel = ["promotion", "switcher", "moves", "game-book", "board-tools"].map($), run = [$("analyse"), $("analysis-state")];
+    if (narrow.matches) $("graph").before($("line"), $("top-lines"), ...run, ...panel);
+    else {
+      $("study-continuations").before($("line"), $("top-lines"));
+      $("study-continuations").after(...panel);
+      $("position-eval").after(...run);
+    }
   };
   narrow.addEventListener("change", placeLines);
   placeLines();

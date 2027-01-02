@@ -1,4 +1,5 @@
 // Depth and execution with synthetic games. Run after building or use --live.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { INITIAL_FEN } from "chessops/fen";
@@ -42,7 +43,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const get = (s) => page.locator(s);
-  const tap = (s) => get(s).tap();
+  const tap = async (s) => { await openMenu(page, s); await get(s).tap(); };
   const wait = (s, hasText) => get(s).filter({ hasText }).first().waitFor();
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "scrolls sideways");
   const shot = async (name, s = "#depth") => {

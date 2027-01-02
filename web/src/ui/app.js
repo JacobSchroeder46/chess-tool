@@ -14,7 +14,7 @@ import { renderLive, setupLive, stopLive } from "./live.js";
 import { initStudy, study } from "./study.js";
 import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
-import { drillDecision, exploreFrom, loadOpenings, openingsKey, openReport, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { drillDecision, exploreFrom, loadOpenings, openingsKey, openReport, prepareFrom, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
 import { offerSave, setupPlanSaver } from "./save-plan.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
@@ -79,7 +79,8 @@ async function loadProfiles(select) {
   const known = (key) => profiles.some((p) => p.key === key);
   const wanted = [select, localStorage.getItem("profile"), profiles[0]?.key].find((key) => key && known(key));
   $("profile").replaceChildren(...profiles.map((p) => el("option", { value: p.key, textContent: p.username })));
-  for (const id of ["profile-picker", "sync", "show-import", "show-backup", "main"]) $(id).hidden = !wanted;
+  for (const id of ["profile-picker", "sync", "show-import", "show-backup", "show-new", "show-menu", "main"]) $(id).hidden = !wanted;
+  $("new-form").classList.toggle("first", !wanted);
   if (!wanted) return togglePanel($("show-new"), $("new-form"), true);
   $("profile").value = wanted;
   await openProfile(wanted);
@@ -113,7 +114,7 @@ async function openProfile(key) {
 
 function renderSync(job) {
   const busy = job && (job.state === "running" || job.state === "indexing");
-  for (const button of [$("sync"), ...$("import-panel").querySelectorAll("button")]) button.disabled = Boolean(busy);
+  for (const button of [$("sync"), ...$("import-panel").querySelectorAll("button"), ...$("start-card").querySelectorAll("button")]) button.disabled = Boolean(busy);
   const status = $("sync-state");
   status.dataset.state = job ? job.state : "";
   if (!job || job.state === "idle") {
@@ -258,9 +259,18 @@ async function loadFacets() {
   const data = await core("facets", key);
   if (key !== profile) return;
   facets = data;
+  renderEmpty();
   fillSelect($("filters").elements.time_class, data.time_classes);
   fillSelect($("filters").elements.tag, data.tags);
   $("openings").replaceChildren(...data.openings.map((value) => el("option", { value })));
+}
+
+// With no games there is one thing to do, so these tabs only ask for them.
+const NEEDS_GAMES = ["games", "puzzles", "insights", "trends"];
+function renderEmpty() {
+  const empty = facets.games === 0 && NEEDS_GAMES.includes(view);
+  $("start-card").hidden = !empty;
+  $("main").classList.toggle("empty", empty);
 }
 
 let listRequest = 0;
@@ -284,9 +294,10 @@ async function loadGames() {
   $("index-note").textContent = partial ? `Only ${facets.positions_indexed.toLocaleString()} of ${facets.games.toLocaleString()} `
     + "games have their positions indexed, so others are missing here. Sync to index the rest." : "";
   if (!total) {
-    const text = Object.keys(params).length ? "No games match these filters." : "No games yet. Use Sync New Games to download them.";
-    $("games").append(el("tr", {}, el("td", { colSpan: 6, className: "hint", textContent: text })));
+    const text = Object.keys(params).length ? "No games match these filters." : "No games yet.";
+    $("games").append(el("tr", {}, el("td", { className: "hint", textContent: text })));
   }
+  $("game-newer").disabled = $("game-older").disabled = !total;
   $("pager").hidden = total <= PAGE_SIZE;
   $("page").textContent = `${offset + 1}–${offset + games.length} of ${total.toLocaleString()}`;
   $("newer").disabled = offset === 0;
@@ -314,7 +325,7 @@ async function refreshGamePlans() {
     if (!first) return;
     const flag = el("button", { className: "plan-flag", textContent: "Off plan · " + first.san, title: "Review your first opening deviation" });
     flag.onclick = guard((event) => { event.stopPropagation(); return openGame(ids[i], first.ply); });
-    row.cells[1].append(flag);
+    row.querySelector(".game-tags").append(flag);
   });
   if (shown && game === shown && !shown.puzzle) {
     game.decisions = byId.get(game.id) ?? [];
@@ -325,23 +336,41 @@ async function refreshGamePlans() {
 
 function gameRow(g) {
   const side = (c) => `${g[c]}${g[`${c}_rating`] ? ` (${g[`${c}_rating`]})` : ""}`;
-  const players = el("td", {}, el("button", { className: "open", textContent: `${side("white")} – ${side("black")}` }));
-  if (g.rules !== "chess") players.append(" ", el("span", { className: "tag", textContent: g.rules }));
-  for (const tag of g.tags) players.append(" ", el("span", { className: "tag", textContent: tag }));
+  const other = g.color === "white" ? "black" : "white";
+  const open = el("button", { className: "open", title: `${side("white")} – ${side("black")}`,
+    textContent: g.color ? side(other) : `${side("white")} – ${side("black")}` });
+  if (g.color) open.prepend(el("span", { className: `side-dot ${g.color}`, title: `You had ${g.color}` }),
+    el("span", { className: "sr-only", textContent: `You had ${g.color} against ` }));
   const link = siteLink(g, SITES[g.source]);
   if (link) link.addEventListener("click", (event) => event.stopPropagation());
-  const row = el("tr", {},
-    el("td", {}, formatDate(g.end_time), el("div", {}, link)),
-    players,
-    el("td", {}, el("span", { className: g.result || "", textContent: capital(g.result || "?") }),
-      el("div", { className: "hint", textContent: g.result_detail || "" })),
-    el("td", { textContent: `${capital(g.time_class)} ${formatTimeControl(g.time_control)}` }),
-    el("td", { textContent: [g.eco, g.opening].filter(Boolean).join(" ") }),
-    el("td", { textContent: g.has_clk && g.time_class !== "daily" ? g.low_clock_moves : "–" }));
+  const tags = el("span", { className: "game-tags" });
+  for (const text of [...(g.rules !== "chess" ? [g.rules] : []), ...g.tags]) tags.append(el("span", { className: "tag", textContent: text }));
+  const low = g.has_clk && g.time_class !== "daily" && g.low_clock_moves;
+  const facts = [formatDate(g.end_time), `${capital(g.time_class)} ${formatTimeControl(g.time_control)}`, g.result_detail,
+    low ? el("span", { title: "Your moves with 60 seconds or less left", textContent: `${low} under 1 min` }) : ""].filter(Boolean);
+  const row = el("tr", {}, el("td", {},
+    open, el("span", { className: `game-result ${g.result || ""}`, textContent: capital(g.result || "?") }),
+    el("div", { className: "game-opening", textContent: [g.eco, g.opening].filter(Boolean).join(" ") }),
+    el("div", { className: "game-facts hint" }, el("span", {}, ...facts.flatMap((fact, i) => (i ? [" · ", fact] : [fact]))), link), tags));
   row.dataset.id = g.id;
   row.classList.toggle("selected", game?.id === g.id);
-  row.addEventListener("click", guard(() => openGame(g.id, g.match_ply)));
+  row.addEventListener("click", guard(async () => {
+    await openGame(g.id, g.match_ply);
+    if (oneColumn.matches && view === "games" && game?.id === g.id) scrollToGame();
+  }));
   return row;
+}
+
+// Below this width a game takes the place of the list, with a way back.
+const oneColumn = matchMedia("(max-width: 1100px)");
+const scrollToGame = () => $(oneColumn.matches && view === "games" ? "game-bar" : "board").scrollIntoView({ block: "start" });
+
+async function backToList() {
+  if (!leaveGame()) return;
+  const id = game?.id;
+  await study.flush();
+  closeGame();
+  [...$("games").rows].find((row) => Number(row.dataset.id) === id)?.scrollIntoView({ block: "center" });
 }
 
 // --- Selected game ---------------------------------------------------------
@@ -828,13 +857,16 @@ function renderAnalysis({ job, analysis }) {
   analysisState = { job, analysis };
   // A saved analysis only stands in the way of one that isn't deeper.
   $("analyse").disabled = Boolean(busy || !playable || analysis?.depth >= depth);
+  $("analyse").hidden = !busy && analysis?.depth >= depth;
+  $("analyse").textContent = analysis ? "Analyze deeper" : "Analyze game";
+  $("analyse").classList.toggle("primary", !analysis); // the thing to do first
   let text = "";
   if (busy) text = job.paused ? "Waiting until you finish practicing…" : job.state === "queued" ? "Waiting in the queue…" : `Analyzing ${job.done}/${job.total || "…"}`;
   else if (job?.state === "failed") text = `Analysis failed. ${job.error}`;
   else if (analysis) {
     text = `${analysis.engine}, depth ${analysis.depth} (saved)`;
     if (analysis.capped) text += `; ${analysis.capped} positions stopped at the time limit`;
-    if (analysis.depth >= depth) text += ". Raise the depth to analyze again.";
+    if (analysis.depth >= depth) text += ". To go deeper, raise the depth under Tools.";
   }
   else if (!playable) text = "Only standard and Chess960 games can be analyzed.";
   $("analysis-state").textContent = text;
@@ -866,6 +898,18 @@ async function pollAnalysis(id) {
 
 // --- Tabs ------------------------------------------------------------------
 
+const ABOUT = {
+  games: ["Games", "Open a game to replay it and find the mistakes.", "Choose a game", "Pick one from the list to replay and analyze it."],
+  openings: ["Openings", "What you play, and the moves you want to remember.", "", ""],
+  puzzles: ["Puzzles", "Find the better move in positions from your own games.", "Choose a puzzle", "Pick one from the list, or start a round."],
+  review: ["Train", "A few positions a day, chosen from what needs practice.", "Ready when you are", "Press Start for today’s positions, or open one you saved."],
+  insights: ["Insights", "What goes well, and what costs you most.", "", ""],
+  trends: ["Trends", "How your results change over time.", "", ""],
+};
+function describeView() {
+  for (const [i, id] of ["view-title", "view-about", "no-game-title", "no-game-about"].entries()) $(id).textContent = ABOUT[view][i];
+}
+
 let view = "games";
 function showView(name) {
   if (name === "games" && view !== name) refreshGamePlans().catch(showError);
@@ -878,6 +922,8 @@ function showView(name) {
     tab.tabIndex = selected ? 0 : -1;
     $(tab.getAttribute("aria-controls")).hidden = !selected;
   }
+  describeView();
+  renderEmpty();
   if (game) renderEval();
   if (name === "review") study.position();
 }
@@ -885,7 +931,10 @@ function showView(name) {
 const daily = setupDaily({ profile: () => profile, study, stopPlaying, saveFile, openGame: async (id, ply) => {
   showView("games");
   await openGame(id, ply);
-  $("board").scrollIntoView({ block: "start" });
+  scrollToGame();
+}, openOpening: async ({ root, path }, color) => {
+  showView("openings");
+  await prepareFrom(path, root, color);
 } });
 const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends,
   review: () => Promise.all([study.inbox(), daily.refresh()]) };
@@ -894,7 +943,14 @@ const views = { games: async () => {}, insights: loadInsights, openings: loadOpe
 const loadView = () => Promise.all([loadGames(), views[view]()]);
 
 for (const tab of document.querySelectorAll("[role=tab]")) {
-  tab.addEventListener("click", guard(async () => { showView(tab.dataset.view); await views[view](); }));
+  tab.addEventListener("click", guard(async () => {
+    // Like the back button: the tab of the list leads from an open game to the list.
+    if (view === "games" && tab.dataset.view === view && game && oneColumn.matches) return backToList();
+    const moved = view !== tab.dataset.view;
+    showView(tab.dataset.view);
+    if (moved && oneColumn.matches) scrollTo(0, 0);
+    await views[view]();
+  }));
 }
 document.querySelector("[role=tablist]").addEventListener("keydown", (event) => {
   const tabs = [...document.querySelectorAll("[role=tab]")];
@@ -922,7 +978,7 @@ const clockDrill = setupClockDrill({
   openGame: async (id, startPly) => {
     showView("games");
     await openGame(id, startPly);
-    $("board").scrollIntoView({ block: "start" });
+    scrollToGame();
   },
 });
 
@@ -934,7 +990,7 @@ const endgameDrill = setupEndgameDrill({
   openGame: async (id, startPly) => {
     showView("games");
     await openGame(id, startPly);
-    $("board").scrollIntoView({ block: "start" });
+    scrollToGame();
   },
   analyzeGame: async (id) => {
     const key = profile;
@@ -989,7 +1045,7 @@ async function loadInsights() {
       if (key !== profile) return;
       showView("games");
       await openGame(item.gameId, item.ply);
-      $("board").scrollIntoView({ block: "start" });
+      scrollToGame();
     },
     startDrill: (items) => clockDrill.open(items),
   }, {
@@ -1002,7 +1058,7 @@ async function loadInsights() {
       if (key !== profile) return;
       showView("games");
       await openGame(item.gameId, ply);
-      $("board").scrollIntoView({ block: "start" });
+      scrollToGame();
     },
     startDrill: (pack) => endgameDrill.open(pack),
     analyzeMissing: async () => {
@@ -1016,7 +1072,7 @@ async function loadInsights() {
       if (key !== profile) return;
       showView("games");
       await openGame(item.gameId, item.ply);
-      $("board").scrollIntoView({ block: "start" });
+      scrollToGame();
     },
     practicePosition: async (item) => {
       if (key !== profile) return;
@@ -1077,7 +1133,7 @@ async function loadTrends() {
         if (key !== profile) return;
         showView("games");
         await openGame(id, 0);
-        $("board").scrollIntoView({ block: "start" });
+        scrollToGame();
       },
     });
   }
@@ -1251,6 +1307,27 @@ $("batch-cancel").addEventListener("click", guard(async () => {
 }));
 
 // --- Events ----------------------------------------------------------------
+
+describeView();
+$("back-games").addEventListener("click", guard(backToList));
+$("game-newer").addEventListener("click", () => goToNeighbor(-1));
+$("game-older").addEventListener("click", () => goToNeighbor(1));
+$("show-menu").addEventListener("click", () => {
+  const open = document.querySelector("header").classList.toggle("menu-open");
+  $("show-menu").setAttribute("aria-expanded", String(open));
+});
+$("start-chesscom").addEventListener("click", () => $("sync").click());
+for (const [id, form] of [["start-lichess", "lichess-form"], ["start-pgn", "pgn-form"]]) {
+  $(id).addEventListener("click", () => {
+    togglePanel($("show-import"), $("import-panel"), true);
+    $(form).querySelector("input").focus();
+    $(form).scrollIntoView({ block: "center" });
+  });
+}
+$("start-restore").addEventListener("click", () => {
+  if ($("backup-form").hidden) $("show-backup").click();
+  $("restore-backup").scrollIntoView({ block: "center" });
+});
 
 $("show-new").addEventListener("click", () => togglePanel($("show-new"), $("new-form"), $("new-form").hidden));
 

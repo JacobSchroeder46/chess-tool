@@ -210,17 +210,46 @@ repetition, trends, and backups. Only here:
   with the same tolerance as puzzle grading. Each search has a time limit.
   Rechecking leaves the original analysis, attempts and schedule intact.
 
+## Finding your way around
+
+The main menu has six views: **Games**, **Openings**, **Puzzles**, **Train**,
+**Insights** and **Trends**. On phones it is a bar at the bottom of the screen
+that stays in place. Each view starts with its name, the number of games and
+one line about what it is for. **Help** explains the views, the boards and
+where data is kept. With no games yet, the views that need them only ask where
+your games are. Openings and Train work without games.
+
+Games lists the opponent, result, opening and date of each game. The dot is
+the color you had, and the edge repeats the result. On screens up to 1100
+pixels wide an opened game takes the place of the list. **← Games** or the
+Games tab returns to the same place in the list, and **Newer** and **Older**
+step through it. Under the board come the engine lines, **Analyze game**, the
+moves and then the graph. On phones, Add games, Backup and New profile are
+behind the **☰** button.
+
+Every button, menu and field takes its height from `--control` in
+`src/ui/style.css`. Don't give a feature its own button size.
+
 ## Today’s training
 
-Open **Review** and pick 5, 10 or 20 positions. The goal is remembered for
+Open **Train** and pick 5, 10 or 20 positions. The goal is remembered for
 this browser and profile. Progress is calculated from recorded puzzle attempts,
 opening recall and rated saved reviews across the whole profile. Each board
 counts once per local day, even with multiple routes or attempts. Game filters
 still apply to the saved review list below the plan.
 
+**Opening recall** asks for saved positions: reviews that are due first, then
+new ones, and within each the boards your games reach most. **Opening repair**
+covers what is not saved yet. When the first costly move of two or more
+analyzed standard games came on the same board, and the repertoire has no
+answer there, that board joins the plan. It shows the moves that led to it, not
+what was played. **Save an answer** then opens the builder on that board.
+Repairs are kept as puzzle attempts, so they return on the puzzle schedule and
+are part of both backup formats.
+
 **Start** mixes due and new work. Use the board or type a move, then compare
 the lines or move on. Opening decisions accept every saved choice. Rate a
-saved review to finish it. The plan updates when you return to Review.
+saved review to finish it. The plan updates when you return to Train.
 
 When possible, the plan sets aside another example of a practiced tactical
 theme for at least 24 hours after the first scored attempt. A **Delayed test**
@@ -241,7 +270,7 @@ that training caused an improvement.
 
 ## Weekly coaching report
 
-In **Review**, expand **Weekly coaching report**. Pick 7 or 30 local calendar
+In **Train**, expand **Weekly coaching report**. Pick 7 or 30 local calendar
 days, including today so far. The arrows move one period at a time. Each
 report compares the selected dates with the immediately preceding dates of
 the same length. The report includes the whole profile, regardless of game
@@ -374,8 +403,8 @@ a completed win or draw from a Stockfish estimate at a practice cutoff or an
 unfinished stop, and lets you step through Stockfish's line, what happened in
 the game, and your practice moves. On unanalyzed games, use **Check with
 Stockfish** for a live continuation or **Analyze game** to queue full-game
-analysis. Use **Save to Review** to save the position and practice attempt to
-Review, or **Open game** to jump back to the exact ply. Seven-piece
+analysis. Use **Save for review** to keep the position and practice attempt
+under Train, or **Open game** to jump back to the exact ply. Seven-piece
 classification uses piece count only and does not prove an exact tablebase
 result. Endgame practice stays separate from first-try puzzle and opening
 recall scores, while recording exposure consistently with other drills.
@@ -477,6 +506,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-positions.mjs
     node scripts/check-openings-mobile.mjs
     node scripts/check-health.mjs
+    node scripts/check-games.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs

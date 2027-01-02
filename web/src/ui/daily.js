@@ -6,12 +6,13 @@ import { noteDailyAttempt } from "./puzzles.js";
 import { openLesson } from "./lesson.js";
 import { setupWeekly } from "./weekly.js";
 import { offerExplore } from "./explore.js";
+import { lineText } from "./opening-depth.js";
 
-const names = { test: "Delayed test", review: "Saved review", retry: "Puzzle review", opening: "Opening recall", puzzle: "New puzzle" };
+const names = { test: "Delayed test", review: "Saved review", retry: "Puzzle review", opening: "Opening recall", repair: "Opening repair", puzzle: "New puzzle" };
 const ratio = (n, total) => total ? n + "/" + total : "—";
 const setting = (profile) => "daily-goal:" + profile;
 
-export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) {
+export function setupDaily({ profile, study, openGame, openOpening, stopPlaying, saveFile }) {
   const dialog = $("daily-dialog"), goal = $("daily-goal"), start = $("daily-start");
   const input = $("daily-form").querySelector("input"), feedback = $("daily-feedback");
   let plan, drill, owner, timer, refreshId = 0, openingId = 0, reportId = 0;
@@ -120,7 +121,9 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
       $("daily-heading").textContent = round ? `Replay · ${round.index + 1} of ${round.tasks.length}` : names[task.type];
       if (round) $("daily-tally").textContent = "Practice only · Your scores and review schedule stay unchanged.";
       $("daily-prompt").textContent = capital(color) + " to move · " +
-        (task.type === "opening" ? "Play a prepared move." : "Find the best move.");
+        (task.type === "opening" ? "Play a prepared move." : "Find the best move.") +
+        (task.line?.length ? `\nAfter ${lineText(task.line, 8)}` : "") +
+        (task.games ? `\nYour first costly move came here in ${task.games} of ${task.reached} games.` : "");
       $("daily-actions").hidden = true;
       $("daily-form").hidden = false;
       feedback.textContent = input.value = "";
@@ -177,6 +180,8 @@ export function setupDaily({ profile, study, openGame, stopPlaying, saveFile }) 
     feedback.textContent = text.join("\n");
     $("daily-compare").hidden = !result.lesson;
     $("daily-compare").onclick = () => openLesson(d.profile, d.color, result.lesson);
+    $("daily-prepare").hidden = !result.opening;
+    $("daily-prepare").onclick = guard(() => { dialog.close(); return openOpening(result.opening, d.color); });
     $("daily-actions").hidden = false;
     if (d.round) {
       const r = d.round;

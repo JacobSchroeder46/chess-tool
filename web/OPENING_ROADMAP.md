@@ -102,11 +102,18 @@ the saved line. Add drills for surprises, repairing weaknesses and explaining
 plans. Feed selected decisions into Daily, Review and Puzzles without counting
 free exploration as a graded attempt. Recheck in later games to show progress.
 
+Today's training in the Train tab now takes part too. It asks for saved
+positions in order of how often games reach them, and brings back boards where
+the first costly move recurred and no answer is saved.
+
 ## Longer term
 
 Support comparing and migrating repertoires, finding shared positions and
-estimating memory burden, opponent-specific preparation, middlegame structure
-fit, engine rechecks and a searchable personal opening encyclopedia. Test
-understanding separately from memorization. Keep data local and portable.
+estimating memory burden, middlegame structure fit, engine rechecks and a
+searchable personal opening encyclopedia. Test understanding separately from
+memorization. Keep data local and portable.
+
+Opponent-specific preparation comes last. It only helps people who meet the
+same opponents often, in tournaments or rated games against friends.
 
 See the [web guide](README.md) for the features available today.

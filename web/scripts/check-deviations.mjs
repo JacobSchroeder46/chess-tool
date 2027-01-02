@@ -1,4 +1,5 @@
 // Imported games straddle a saved plan. No real accounts or profile data.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { INITIAL_FEN } from "chessops/fen";
 import { chromium, webkit } from "playwright-core";
@@ -26,7 +27,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const get = (s) => page.locator(s);
-  const tap = (s) => get(s).tap();
+  const tap = async (s) => { await openMenu(page, s); await get(s).tap(); };
   const wait = (s, hasText) => get(s).filter({ hasText }).waitFor();
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.goto(live ? "https://chess-tool.jl04schroeder.workers.dev/" : server.resolvedUrls.local[0]);
@@ -93,6 +94,7 @@ try {
   await wait("#plan-single", "e4");
   await tap("#plan-single");
   await wait("#game-plan-result", "Saved 1 White move");
+  await tap("#back-games");
   await tap("#games tr:last-child");
   await wait("#meta", "2026");
   await get("#game-plan").waitFor({ state: "hidden" });

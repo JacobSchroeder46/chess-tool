@@ -1,4 +1,5 @@
 // Run against a production build, in temporary Chrome contexts with synthetic games.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -11,7 +12,7 @@ const server = await preview({ preview: { host: "127.0.0.1", port: 45180 } });
 const errors = [];
 let browser, page;
 const get = (selector) => page.locator(selector);
-const click = (selector) => get(selector).click();
+const click = async (selector) => { await openMenu(page, selector); await get(selector).click(); };
 const wait = (selector, hasText) => get(selector).filter({ hasText }).waitFor();
 const capture = async (name) => {
   if (process.env.STUDY_SCREENSHOTS) await page.screenshot({ path: "node_modules/study-" + name + ".png" });

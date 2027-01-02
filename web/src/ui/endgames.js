@@ -507,7 +507,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
       };
       await core("saveStudy", key, d.task.gameId, record);
       if (key === profile() && active === d) {
-        saveFeedbackEl.textContent = "Saved to Review.";
+        saveFeedbackEl.textContent = "Saved for review, under Train.";
         onSavedReview?.();
       }
     } catch (error) {

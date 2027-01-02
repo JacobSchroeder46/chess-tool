@@ -1,4 +1,5 @@
 // The Openings page on a phone: next step in sight, long lists folded. Use --live for the site.
+import { openMenu } from "./menu.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { INITIAL_FEN } from "chessops/fen";
@@ -33,7 +34,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const get = (s) => page.locator(s);
-  const tap = (s) => get(s).first().tap();
+  const tap = async (s) => { await openMenu(page, s); await get(s).first().tap(); };
   const wait = (s, hasText) => get(s).filter({ hasText }).first().waitFor();
   const count = async (s, n) => { await get(s).nth(n - 1).waitFor(); assert.equal(await get(s).count(), n, s); };
   const fits = async (at) => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "scrolls sideways: " + at);
@@ -68,7 +69,7 @@ try {
   // Board and next step share the first screen.
   await next("1 saved position due for review.");
   const box = await get("#opening-next").boundingBox();
-  assert(box.y + box.height <= 844, "next step is below the first screen");
+  assert(box.y + box.height <= (await get("[role=tablist]").boundingBox()).y, "next step is below the first screen");
 
   const oneRow = async (at) => {
     for (const [name, selector] of [["header", "header button:not([hidden]):not(#show-shortcuts)"], ["views", "[role=tab]"], ["board", "#tree .controls button"], ["top", "#openings-bar button"]]) {
