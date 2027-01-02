@@ -40,13 +40,31 @@ export function summarizeTurn(game, run, positions) {
     loss: after.cpl, from: Math.round(chances[turn.ply]), to: Math.round(chances[turn.ply + 1]), playable: Boolean(before.best_move_uci && before.best_line) };
 }
 
+/** For a game the player resigned: their winning chances in the last position. */
+export function summarizeResigned(game, run, positions) {
+  const fens = positions?.fens, row = run?.rows[fens?.length - 1];
+  if (game.result !== "loss" || game.result_detail !== "resigned" || !row) return null;
+  const chance = whiteChance({ cp: row.eval_cp, mate: row.mate_in });
+  return { ply: fens.length - 1, number: Number(fens.at(-1).split(" ")[5]), chance: Math.round(game.color === "white" ? chance : 100 - chance) };
+}
+
+/** games with `resigned` from summarizeResigned. Early means before the position counts as lost. */
+export function resignReport(games) {
+  const known = games.filter((game) => game.resigned), early = known.filter((game) => game.resigned.chance > LOST)
+    .sort((a, b) => b.resigned.chance - a.resigned.chance || newest(a, b));
+  return { resigned: known.length, early: early.length, even: early.filter((game) => game.resigned.chance >= IN_IT).length,
+    examples: early.slice(0, EXAMPLES).map((game) => ({ gameId: game.id, date: game.end_time, opponent: opponentOf(game), ...game.resigned,
+      clock: game.time_class !== "daily" && game.has_clk ? game.own_clocks?.at(-1) ?? null : null })) };
+}
+
 const newest = (a, b) => (b.sort_time ?? 0) - (a.sort_time ?? 0) || b.id - a.id;
 
 /** games with a `turn` from summarizeTurn. Every analyzed loss is in exactly one group. */
-export function lossReport(games) {
+export function lossReport(games, marks = new Map()) {
+  const place = ({ turn }) => (marks.get(turn.key) ? "slip" : turn.where);
   const lost = games.filter((game) => game.result === "loss"), known = lost.filter((game) => game.turn).sort(newest);
-  const groups = [...PHASES, "clock", "other"].map((where) => {
-    const group = known.filter((game) => game.turn.where === where);
+  const groups = [...PHASES, "slip", "clock", "other"].map((where) => {
+    const group = known.filter((game) => place(game) === where);
     return { where, games: group.length, single: group.filter((game) => game.turn.single).length,
       examples: group.filter((game) => game.turn.ply !== undefined).slice(0, EXAMPLES).map((game) => ({
         gameId: game.id, revision: game.pgn_sha256, date: game.end_time, opponent: opponentOf(game), result: game.result, color: game.color,

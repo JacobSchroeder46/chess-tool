@@ -3,7 +3,6 @@ import { drawBoard, enableDragging } from "./board.js";
 import { $, capital, el, formatDate, guard, hint, showError } from "./dom.js";
 import { core } from "./core.js";
 import { noteDailyAttempt } from "./puzzles.js";
-import { openLesson } from "./lesson.js";
 import { setupWeekly } from "./weekly.js";
 import { offerExplore } from "./explore.js";
 import { lineText } from "./opening-depth.js";
@@ -36,7 +35,7 @@ function stopwatch() {
   return { read, stop, start(profile) { stop(); owner = profile; since = performance.now(); } };
 }
 
-export function setupDaily({ profile, study, openGame, openOpening, stopPlaying, saveFile }) {
+export function setupDaily({ profile, study, planned = () => {}, openGame, stopPlaying, saveFile }) {
   const dialog = $("daily-dialog"), goal = $("daily-goal"), start = $("daily-start");
   const input = $("daily-form").querySelector("input"), feedback = $("daily-feedback");
   const watch = stopwatch();
@@ -97,6 +96,7 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     const wanted = choice(), data = await core("dailyPlan", key, wanted);
     if (mine !== refreshId || key !== profile()) return;
     plan = data;
+    planned(data.waiting);
     clearTimeout(timer);
     const midnight = new Date().setHours(24, 0, 0, 0);
     const change = Math.min(midnight, data.unlock ?? Infinity);
@@ -129,6 +129,8 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
     drawBoard($("daily-board"), { fen: d.fen, flipped: d.color === "black", picked: d.picked, move: d.move, moves: d.legal });
     offerExplore($("daily-board"), {
       root: d.root, path: d.move ? [d.move] : [], flipped: d.color === "black", chess960: d.chess960,
+      compare: d.lesson && { profile: d.profile, puzzle: d.lesson },
+      history: d.opening && { fen: d.opening.root, ucis: d.opening.path.map((m) => m.uci) },
       free: d.answered, busy: d.busy && !d.answered, assisted: !d.busy && !d.round && !d.assisted,
       enter() {
         if (d.busy || d.round || d.assisted) return;
@@ -212,18 +214,18 @@ export function setupDaily({ profile, study, openGame, openOpening, stopPlaying,
       if (chosen !== result.best) text.push("Stockfish prefers " + result.best + ".");
       if (result.themes?.length) text.push(result.themes[0].why);
     }
-    d.move = move ?? d.legal.find((m) => m.san === result.best || m.uci === result.choices?.[0].uci);
+    d.opening = result.opening; // save what is best there, not what was tried
+    d.move = (d.opening && !result.correct ? null : move) ?? d.legal.find((m) => m.san === result.best || m.uci === result.choices?.[0].uci);
     d.fen = d.move?.fen ?? d.fen;
     d.picked = null;
     d.legal = [];
     d.answered = true;
+    d.lesson = result.lesson;
     draw(d);
     feedback.dataset.correct = String(result.correct);
     feedback.textContent = text.filter(Boolean).join("\n");
-    $("daily-compare").hidden = !result.lesson;
-    $("daily-compare").onclick = () => openLesson(d.profile, d.color, result.lesson);
     $("daily-prepare").hidden = !result.opening;
-    $("daily-prepare").onclick = guard(() => { dialog.close(); return openOpening(result.opening, d.color); });
+    $("daily-prepare").onclick = () => $("explore-save-plan").click();
     $("daily-actions").hidden = false;
     if (d.round) {
       const r = d.round;

@@ -131,7 +131,7 @@ try {
   await wait("#tree-path", "Nc6");
   await tap("#tree-board-explore");
   await get("#explore-input").fill("d4");
-  await tap("#explore-form button");
+  await tap("#explore-form button:not([type=button])");
   await tap("#explore-close");
   assert.equal(await get("#tree-path button[aria-current]").textContent(), "Nc6");
   await get(".depth-card").filter({ hasText: "130 cp" }).locator(".depth-prepare").tap();

@@ -23,7 +23,8 @@ const copy = async (request) => (await caches.open(CACHE)).match(request, { igno
 
 async function page(request) {
   const saved = () => copy(PAGE);
-  const network = fetch(request);
+  // A link shared to the app comes as a query. Only the page needs to see it, not the server.
+  const network = fetch(new URL(request.url).search ? PAGE : request);
   network.catch(() => {}); // it may fail after the copy was used
   try {
     const first = await Promise.race([network, new Promise((resolve) => { setTimeout(resolve, PATIENCE); })]);

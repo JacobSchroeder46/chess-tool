@@ -11,13 +11,15 @@ import { drawGraph, moveCursor, setUpGraph } from "./graph.js";
 import { setupClockDrill } from "./clock.js";
 import { setupEndgameDrill } from "./endgames.js";
 import { setupInstall } from "./install.js";
+import { setupDue, showDue } from "./due.js";
+import { bookmark, readLink } from "../core/links.js";
 import { renderInsights } from "./insights.js";
 import { renderLive, setupLive, stopLive } from "./live.js";
-import { renderMoments } from "./moments.js";
+import { addHabit, describeHabit, renderMoments } from "./moments.js";
 import { initStudy, study } from "./study.js";
 import { setupDaily } from "./daily.js";
 import { typedMove } from "../core/legal.js";
-import { drillDecision, exploreFrom, loadOpenings, openingsKey, openReport, prepareFrom, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
+import { drillDecision, exploreFrom, loadOpenings, openingsKey, openReport, resetOpenings, setUpOpenings, stopExplorer } from "./openings.js";
 import { offerSave, setupPlanSaver } from "./save-plan.js";
 import { createBook } from "./book.js";
 import { endPractice, playMove, practice, setUpPractice, showSetup } from "./practice.js";
@@ -55,6 +57,9 @@ function saveFile(blob, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
+/** Games to analyze at once: half the processor at most, and less on a phone, which gets hot. */
+const cores = navigator.hardwareConcurrency || 2, phone = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent);
+const usual = Math.max(1, Math.min(Math.floor(cores / 2), phone ? 2 : 4));
 const today = () => new Date().toLocaleDateString("en-CA");
 const profileName = () => profiles.find((p) => p.key === profile).username;
 
@@ -111,7 +116,9 @@ async function openProfile(key) {
   renderSync(null);
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
   offerAnalysis(0);
-  pollSync(key).then(autoSync).catch(console.error);
+  showDue(0);
+  pollSync(key).then(openShared).then(autoSync).catch(console.error);
+  setTimeout(() => countDue().catch(console.error), 1500); // after everything on the screen
   pollBatch(key);
   remindBackup(key).catch(console.error);
 }
@@ -180,8 +187,93 @@ async function startSync(method, ...args) {
   const key = profile;
   renderSync(await core(method, key, ...args));
   // Very short syncs may be over before the first poll, so always refresh.
-  await pollSync(key, true);
+  return pollSync(key, true);
 }
+
+// --- Links to games --------------------------------------------------------
+
+/** Open the game a text links to, after getting it if it isn't here yet. */
+async function openLink(text) {
+  const key = profile, link = readLink(text);
+  if (!link) throw new Error("That isn’t a link to a game on Chess.com or Lichess.");
+  const find = () => core("findGame", key, link);
+  if ($("sync").disabled) await pollSync(key, true); // another import may be bringing it
+  let id = await find();
+  if (id === null) {
+    const job = await (link.site === "lichess" ? startSync("importLink", link) : startSync("syncChesscom"));
+    if (key !== profile || job?.state === "failed") return; // the reason is next to the button
+    id = await find();
+    if (id === null) throw new Error(`Chess.com doesn’t list this game for ${profileName()}. A new game can take a few minutes to appear there, so try again soon.`);
+  }
+  if (key !== profile) return;
+  togglePanel($("show-import"), $("import-panel"), false);
+  $("link-form").reset();
+  showView("games");
+  await reviewGame(id);
+}
+$("link-form").addEventListener("submit", guard(() => openLink($("link-form").elements.link.value)));
+$("paste-link").hidden = !navigator.clipboard?.readText;
+$("paste-link").addEventListener("click", guard(async () => {
+  const { link } = $("link-form").elements;
+  try { link.value = (await navigator.clipboard.readText()).trim().slice(0, 500); } catch { return link.focus(); } // not allowed: paste it by hand
+  await openLink(link.value);
+}));
+$("bookmark-help").hidden = phone;
+$("bookmark").href = bookmark(location.origin + location.pathname);
+$("bookmark").addEventListener("click", (event) => event.preventDefault()); // it is for dragging
+
+/** Open a game to learn from it: what isn't analyzed yet starts by itself. */
+async function reviewGame(id) {
+  const key = profile;
+  await openGame(id);
+  if (key !== profile || game?.id !== id) return;
+  scrollToGame();
+  if (game.variant !== "chess" || (await core("analyzedGames", key, [id]))[0] || game?.id !== id) return;
+  const { value, defaultValue } = $("analyse-depth");
+  renderAnalysis(await core("analyze", key, id, value || defaultValue || 14));
+  pollAnalysis(id);
+}
+
+const WEEK = 7 * 86_400;
+/** A game that is new since the last one opened here gets a card of its own, with one button. */
+async function loadLatest() {
+  const key = profile, found = await core("latestGame", key);
+  if (key !== profile) return;
+  const shown = found?.playable && Date.now() / 1000 - found.date < WEEK && String(found.id) !== localStorage.getItem(`latest-seen:${key}`);
+  $("latest").hidden = !shown;
+  if (!shown) return;
+  $("latest-title").textContent = `New: ${{ win: "you beat", loss: "you lost to" }[found.result] ?? "you drew with"} ${found.opponent}`;
+  $("latest-about").textContent = !found.analyzed ? "See the moves that mattered, and whether you’ve made the same mistakes in other games."
+    : describeHabit(found) || "Analyzed. See the moves that mattered.";
+  $("latest-open").textContent = found.analyzed ? "Review it" : "Analyze and review it";
+  $("latest-open").onclick = guard(() => reviewGame(found.id));
+}
+
+// What another app shared with this one, or a shortcut on its icon. Out of the address at once, so that it isn't opened twice.
+let wanted = new URLSearchParams(location.search).get("open");
+let shared = ["shared-url", "shared-text", "shared-title"].map((name) => new URLSearchParams(location.search).get(name)).filter(Boolean).join(" ");
+if (location.search) history.replaceState(history.state, "", location.pathname);
+const openShared = guard(async () => {
+  const text = shared;
+  shared = "";
+  if (text) await openLink(text);
+  const way = wanted;
+  wanted = null;
+  if (way === "train") $("tab-review").click();
+  if (way === "latest") {
+    await autoSync();
+    const found = await core("latestGame", profile);
+    if (found) await reviewGame(found.id);
+  }
+});
+
+async function countDue() {
+  const key = profile;
+  if (!key) return;
+  const due = await core("reviewsDue", key);
+  if (key === profile) showDue(due);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) countDue().catch(console.error); });
 
 // New games say nothing about mistakes until they are analyzed, so that is one tap away.
 const NEWEST = 20; // at a time: a phone takes a minute or so for each
@@ -197,7 +289,7 @@ $("sync-analyze").addEventListener("click", guard(async () => {
   const n = Math.min(fresh, NEWEST), key = profile, { value, defaultValue } = $("batch-form").elements.depth;
   if (!n) return;
   offerAnalysis(0);
-  renderBatch(await core("analyzeBatch", key, {}, n, value || defaultValue || 14, true));
+  renderBatch(await core("analyzeBatch", key, {}, n, value || defaultValue || 14, "new"));
   pollBatch(key).catch(showError);
 }));
 
@@ -225,8 +317,8 @@ $("reminder-save").addEventListener("click", guard(async () => {
   $("backup-result").scrollIntoView({ block: "center" });
 }));
 
-const AUTO_EVERY = 30 * 60_000;
-/** Get new games from the sites this profile has used before, at most every half hour. */
+const AUTO_EVERY = 3 * 60_000;
+/** Get new games from the sites this profile has used before, soon enough for the game one just finished. */
 async function autoSync() {
   const key = profile, stamp = `auto-sync-at:${key}`;
   if (!key || localStorage.getItem("auto-sync") === "off" || document.hidden || !navigator.onLine) return;
@@ -378,6 +470,7 @@ async function loadGames() {
   $("page").textContent = `${offset + 1}–${offset + games.length} of ${total.toLocaleString()}`;
   $("newer").disabled = offset === 0;
   $("older").disabled = offset + games.length >= total;
+  await Promise.all([describeBatch(), loadLatest()]);
 }
 
 // Only addresses of the two sites become links: they come from downloaded data.
@@ -410,6 +503,20 @@ async function refreshGamePlans() {
   }
 }
 
+function markRow(row, depth) {
+  const mark = row.querySelector(".analyzed");
+  mark.hidden = !depth;
+  mark.textContent = depth ? "Analyzed" : "";
+  mark.title = depth ? `Depth ${depth}` : "";
+}
+
+/** Games get their mark while a batch runs, without drawing the list again. */
+async function markAnalyzed() {
+  const key = profile, mine = listRequest, rows = [...$("games").rows].filter((row) => row.dataset.id);
+  const depths = await core("analyzedGames", key, rows.map((row) => Number(row.dataset.id)));
+  if (key === profile && mine === listRequest) rows.forEach((row, i) => markRow(row, depths[i]));
+}
+
 function gameRow(g) {
   const side = (c) => `${g[c]}${g[`${c}_rating`] ? ` (${g[`${c}_rating`]})` : ""}`;
   const other = g.color === "white" ? "black" : "white";
@@ -427,8 +534,9 @@ function gameRow(g) {
   const row = el("tr", {}, el("td", {},
     open, el("span", { className: `game-result ${g.result || ""}`, textContent: capital(g.result || "?") }),
     el("div", { className: "game-opening", textContent: [g.eco, g.opening].filter(Boolean).join(" ") }),
-    el("div", { className: "game-facts hint" }, el("span", {}, ...facts.flatMap((fact, i) => (i ? [" · ", fact] : [fact]))), link), tags));
+    el("div", { className: "game-facts hint" }, el("span", {}, ...facts.flatMap((fact, i) => (i ? [" · ", fact] : [fact])), el("span", { className: "analyzed" })), link), tags));
   row.dataset.id = g.id;
+  markRow(row, g.analyzed);
   row.classList.toggle("selected", game?.id === g.id);
   row.addEventListener("click", guard(async () => {
     if (game?.id !== g.id) origin = null;
@@ -533,6 +641,8 @@ async function openGame(id, startPly = 0) {
   renderMoves();
   drawGraph();
   showMoments();
+  learnHabit().catch(showError);
+  noteSeen(id);
   show(startPly);
   pollAnalysis(id);
 }
@@ -559,9 +669,35 @@ function showOnBoard(data) {
   gameScreen();
 }
 
+/** What the other games say about this one, when it is analyzed. */
+async function learnHabit() {
+  const shown = game;
+  if (!shown.analysis || shown.puzzle) return;
+  const habit = await core("lookBack", profile, shown.id);
+  if (game !== shown || shown.habit) return;
+  shown.habit = habit;
+  addHabit($("game-moments"), habit);
+}
+function noteSeen(id) {
+  const key = profile;
+  core("latestGame", key).then((found) => {
+    if (found?.id !== id) return;
+    localStorage.setItem(`latest-seen:${key}`, id);
+    if (key === profile) $("latest").hidden = true;
+  }).catch(console.error);
+}
+
 const showMoments = () => renderMoments($("game-moments"), game, {
   jump(to) { jump(to); $("board").scrollIntoView({ block: "nearest" }); },
   replay: (tasks) => { stopPlaying(); return daily.replay(tasks, "Your mistakes"); },
+  async mark(key, slip) {
+    const shown = game;
+    await core("markSlip", profile, key, slip);
+    shown.slips = [...new Map([...shown.slips, [key, slip]])];
+    if (game !== shown) return;
+    showMoments();
+    addHabit($("game-moments"), shown.habit);
+  },
 });
 
 const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
@@ -701,6 +837,7 @@ function renderBoard() {
     root: prefix.at(-1)?.fen ?? game.fens[ply], path: line?.slice(prefix.length),
     history: { fen: game.fens[0], ucis: [...game.moves.slice(0, ply), ...prefix].map((m) => m.uci) },
     flipped, chess960: game.chess960, free: Boolean(game.puzzle && game.checked), assisted,
+    compare: game.puzzle && game.over ? { profile, puzzle: { gameId: game.puzzle.game_id, ply: game.puzzle.ply, position: game.puzzle.position, guess: game.firstGuess } } : null,
     enter() {
       if (playTimer) { stopPlaying(); loadLegal(); }
       if (assisted) assistPuzzle();
@@ -983,6 +1120,8 @@ function renderAnalysis({ job, analysis }) {
     renderMoves();
     drawGraph();
     showMoments();
+    game.habit = null;
+    learnHabit().catch(showError);
     markCurrentMove();
     renderEval();
     study.position();
@@ -998,6 +1137,7 @@ async function pollAnalysis(id) {
     if (!status || mine !== analysisPoll || game?.id !== id) return;
     renderAnalysis(status);
     if (!status.job || !["queued", "running"].includes(status.job.state)) {
+      if (status.job?.state === "done") markAnalyzed().catch(showError);
       if (view === "puzzles" && status.job?.state === "done" && !batchRunning) await loadPuzzles().catch(showError);
       return;
     }
@@ -1039,13 +1179,10 @@ function showView(name) {
   if (name === "review") study.position();
 }
 
-const daily = setupDaily({ profile: () => profile, study, stopPlaying, saveFile, openGame: async (id, ply) => {
+const daily = setupDaily({ profile: () => profile, planned: showDue, study, stopPlaying, saveFile, openGame: async (id, ply) => {
   showView("games");
   await openGame(id, ply);
   scrollToGame();
-}, openOpening: async ({ root, path }, color) => {
-  showView("openings");
-  await prepareFrom(path, root, color);
 } });
 const views = { games: async () => {}, insights: loadInsights, openings: loadOpenings, puzzles: loadPuzzles, trends: loadTrends,
   review: () => Promise.all([study.inbox(), daily.refresh()]) };
@@ -1162,9 +1299,10 @@ async function loadInsights() {
       if (game?.id === item.gameId && !$("practice-show").disabled) showSetup(true);
     },
     replay: (tasks) => { stopPlaying(); return daily.replay(tasks, "Where it was lost"); },
+    mark: (position, slip) => core("markSlip", key, position, slip),
     analyze: guard(async () => {
       const { value, defaultValue } = $("batch-form").elements.depth;
-      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, true));
+      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, "new"));
       pollBatch(key).catch(showError);
       $("batch").scrollIntoView({ block: "center" });
     }),
@@ -1199,7 +1337,7 @@ async function loadInsights() {
     startDrill: (pack) => endgameDrill.open(pack),
     analyzeMissing: async () => {
       const { value, defaultValue } = $("batch-form").elements.depth;
-      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, true));
+      renderBatch(await core("analyzeBatch", key, params, 500, value || defaultValue || 12, "new"));
       pollBatch(key).catch(showError);
     },
   }, {
@@ -1307,7 +1445,7 @@ setUpPuzzles({
   /** Analyze the filtered games that have no analysis at all. The panel above the tabs follows it. */
   async analyseRest() {
     const { value, defaultValue } = $("batch-form").elements.depth;
-    renderBatch(await core("analyzeBatch", profile, filterParams(), 500, value || defaultValue, true));
+    renderBatch(await core("analyzeBatch", profile, filterParams(), 500, value || defaultValue, "new"));
     pollBatch(profile).catch(showError);
   },
 });
@@ -1348,7 +1486,7 @@ setUpOpenings({
   },
   async analyze(color) {
     const key = profile, { value, defaultValue } = $("batch-form").elements.depth;
-    renderBatch(await core("analyzeBatch", key, { ...filterParams(), color }, 500, value || defaultValue || 12, true));
+    renderBatch(await core("analyzeBatch", key, { ...filterParams(), color }, 500, value || defaultValue || 12, "new"));
     pollBatch(key).catch(showError);
   },
 });
@@ -1367,11 +1505,15 @@ async function pollBatch(key) {
     if (status.batch?.state !== "running") {
       if (wasRunning) {
         if (game?.id) pollAnalysis(game.id);  // it may have been one of them
+        await (filterParams().analyzed ? loadGames() : Promise.all([markAnalyzed(), describeBatch(), loadLatest()])).catch(showError);
         await views[view]().catch(showError);
       }
       return;
     }
-    if (view === "puzzles" && wasRunning && analyzed !== known) await loadCoverage().catch(showError);
+    if (wasRunning && analyzed !== known) {
+      await markAnalyzed().catch(showError);
+      if (view === "puzzles") await loadCoverage().catch(showError);
+    }
     known = analyzed;
     wasRunning = true;
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1409,36 +1551,57 @@ function renderBatch({ batch, default_depth: depth }) {
   if (running) togglePanel($("show-batch"), $("batch-form"), false);
   $("batch-cancel").hidden = $("batch-progress").hidden = !running;
   const finished = batch.done + batch.failed;
-  const current = batch.current;
+  const { current, which, running: busy, partial } = batch;
   $("batch-progress").max = batch.total || 1;
-  $("batch-progress").value = finished + (current?.total ? current.done / current.total : 0);
+  $("batch-progress").value = finished + partial;
   const games = (n) => `${n} ${n === 1 ? "game" : "games"}`;
   let text;
   if (running && batch.paused) {
     text = `Paused while you practice, after ${finished} of ${batch.total} games. It goes on when you exit.`;
   } else if (running) {
-    text = `Analyzing game ${Math.min(finished + 1, batch.total)} of ${batch.total} at depth ${batch.depth}`;
-    if (current?.total) text += `: ${current.game}, position ${current.done} of ${current.total}`;
+    const first = Math.min(finished + 1, batch.total);
+    text = `Analyzing ${busy > 1 ? `games ${first}–${Math.min(finished + busy, batch.total)}` : `game ${first}`} of ${batch.total} at depth ${batch.depth}`;
+    if (current?.total && busy < 2) text += `: ${current.game}, position ${current.done} of ${current.total}`;
     if (batch.done) {
-      const left = (batch.seconds / batch.done) * (batch.total - finished);
+      const left = (batch.seconds / batch.done) * (batch.total - finished - partial) / Math.max(1, busy);
       text += left < 90 ? `. About ${Math.max(5, Math.round(left / 5) * 5)} s left.` : `. About ${Math.round(left / 60)} min left.`;
     }
   } else if (!batch.total) {
-    text = batch.already_analyzed ? `Nothing to do: all ${games(batch.already_analyzed)} already have depth ${batch.depth} or more.`
+    text = which === "deeper" ? `Nothing to do: no analyzed game here is less deep than ${batch.depth}.`
+      : which === "new" && batch.already_analyzed ? `Nothing to do: ${batch.already_analyzed === 1 ? "the game is" : `all ${batch.already_analyzed} games are`} analyzed.`
+      : batch.already_analyzed ? `Nothing to do: all ${games(batch.already_analyzed)} already have depth ${batch.depth} or more.`
       : "Nothing to do: no game that Stockfish can analyze matches these filters.";
   } else {
     text = { done: "Finished", cancelled: "Cancelled", failed: "Stopped" }[batch.state] + `: ${games(batch.done)} analyzed`;
     if (batch.failed) text += `, ${batch.failed} failed (${batch.error})`;
     text += ".";
-    if (batch.already_analyzed) text += ` ${games(batch.already_analyzed)} already had depth ${batch.depth} or more.`;
+    if (batch.already_analyzed && which !== "deeper") text += which === "new" ? ` ${games(batch.already_analyzed)} ${batch.already_analyzed === 1 ? "was" : "were"} analyzed before.`
+      : ` ${games(batch.already_analyzed)} already had depth ${batch.depth} or more.`;
   }
   $("batch-text").textContent = text;
 }
 
-$("show-batch").addEventListener("click", () => togglePanel($("show-batch"), $("batch-form"), $("batch-form").hidden));
+/** What pressing Start would do, before it is pressed. */
+let batchRequest = 0;
+async function describeBatch() {
+  const form = $("batch-form"), { which, max_games: most, depth } = form.elements;
+  if (form.hidden) return;
+  const mine = ++batchRequest, params = filterParams(), deeper = which.value === "deeper";
+  const { games, analyzed, waiting, shallower } = await core("analysisCoverage", profile, params, Number(depth.value) || 0);
+  if (mine !== batchRequest) return;
+  const open = deeper ? shallower : waiting, n = Math.min(open, Number(most.value) || 0), filtered = Object.keys(params).length > 0;
+  const next = n === 1 ? "the newest one" : `the newest ${n}`, number = (value) => value.toLocaleString();
+  const matching = `${number(games)} ${games === 1 ? "game" : "games"}${filtered ? " that match your filters" : ""}`;
+  $("batch-about").replaceChildren(el("strong", { textContent: `${number(analyzed)} of ${matching} analyzed.` }), " " + (
+    deeper ? (open ? `${number(open)} of them ${open === 1 ? "is" : "are"} less deep than ${depth.value}. Start takes ${next} again.` : `None is less deep than ${depth.value || "that"}. Choose a higher depth to look deeper.`)
+      : open ? `Start takes ${next} of the ${number(open)} left.` : games === analyzed ? "Nothing is left to do." : "The others can’t be analyzed."));
+  form.querySelector(".primary").disabled = !open;
+}
+$("batch-form").addEventListener("input", () => describeBatch().catch(showError));
+$("show-batch").addEventListener("click", guard(() => { disclose("show-batch", "batch-form"); return describeBatch(); }));
 $("batch-form").addEventListener("submit", guard(async () => {
   const { max_games: games, depth } = $("batch-form").elements;
-  renderBatch(await core("analyzeBatch", profile, filterParams(), games.value, depth.value));
+  renderBatch(await core("analyzeBatch", profile, filterParams(), games.value, depth.value, $("batch-form").elements.which.value));
   togglePanel($("show-batch"), $("batch-form"), false);
   await pollBatch(profile);
 }));
@@ -1452,6 +1615,15 @@ $("batch-cancel").addEventListener("click", guard(async () => {
 describeView();
 setupBack();
 setupInstall();
+setupDue();
+const engines = $("batch-form").elements.engines;
+engines.append(el("option", { value: "", textContent: `Automatic (${usual})` }),
+  ...Array.from({ length: Math.max(1, Math.min(8, cores - 1)) }, (_, i) => el("option", { value: i + 1, textContent: `${i + 1} ${i ? "games" : "game"}` })));
+engines.value = localStorage.getItem("engines") ?? "";
+
+const setEngines = () => core("setEngines", Number(engines.value) || usual).catch(showError);
+engines.addEventListener("change", () => { localStorage.setItem("engines", engines.value); setEngines(); });
+setEngines();
 $("auto-sync").checked = localStorage.getItem("auto-sync") !== "off";
 $("auto-sync").addEventListener("change", () => localStorage.setItem("auto-sync", $("auto-sync").checked ? "on" : "off"));
 $("auto-analyze").checked = localStorage.getItem("auto-analyze") === "on";

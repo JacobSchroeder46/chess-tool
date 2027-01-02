@@ -72,25 +72,29 @@ export class Imports {
 // --- Stockfish -------------------------------------------------------------
 
 /**
- * Analyzes one game at a time. Games the user picked go before batches of
- * filtered games. The engine stays open while there is work.
+ * Analyzes games, several at once if `engines` allows. Each has an engine of its own,
+ * which stays open while there is work. Games the user picked go before batches of
+ * filtered games.
  */
 export class AnalysisQueue {
-  constructor(archive, createWorker) {
+  constructor(archive, createWorker, engines = 1) {
     this.archive = archive;
     this.createWorker = createWorker;
+    this.engines = engines; // how many games at once
     this.selected = [];
     this.batched = [];
-    this.current = null;
+    this.active = new Set(); // tasks being worked on
     this.jobs = new Map(); // "profile/id" -> the page's view of a game's analysis
     this.batches = new Map();
-    this.engine = null;
-    this.working = null; // promise of the running loop
+    this.runners = 0;
+    this.open = 0; // engines
+    this.opening = Promise.resolve(); // one engine starts at a time, so that it is known whether the first one could
+    this.working = null; // promise that resolves when nothing is left to do
     this.paused = false;
-    this.wake = () => {}; // lets a paused loop look again
+    this.sleepers = new Set(); // wake paused runners
   }
 
-  /** Let someone else have the processor. The position being searched is finished first. */
+  /** Let someone else have the processor. The positions being searched are finished first. */
   pause() {
     this.paused = true;
   }
@@ -100,9 +104,14 @@ export class AnalysisQueue {
     this.wake();
   }
 
+  wake() {
+    for (const wake of this.sleepers) wake();
+    this.sleepers.clear();
+  }
+
   async whilePaused(task) {
     const started = performance.now();
-    while (this.paused && !task.cancelled) await new Promise((resolve) => { this.wake = resolve; });
+    while (this.paused && !task.cancelled) await new Promise((resolve) => { this.sleepers.add(resolve); });
     task.waited += performance.now() - started;
     if (task.cancelled) throw new EngineClosed();
   }
@@ -114,8 +123,10 @@ export class AnalysisQueue {
   batchStatus(profile) {
     const batch = this.batches.get(profile);
     if (!batch) return null;
-    const task = this.current?.batch === batch ? this.current : null;
-    return { ...batch, paused: this.paused, current: task && { game: task.label, done: task.job.done, total: task.job.total } };
+    const tasks = [...this.active].filter((task) => task.batch === batch), [task] = tasks;
+    return { ...batch, paused: this.paused, running: tasks.length, // and how much of those is done, in games
+      partial: tasks.reduce((sum, { job }) => sum + (job.total ? job.done / job.total : 0), 0),
+      current: task ? { game: task.label, done: task.job.done, total: task.job.total } : null };
   }
 
   /** Queue one game ahead of any batch. */
@@ -134,16 +145,21 @@ export class AnalysisQueue {
     return this.put(this.selected, { profile, id, batch: null, label: "" }, depth);
   }
 
-  /** Queue the newest of these games that have no analysis this deep yet, or with onlyNew none at all. */
-  async addBatch(profile, games, depth, maxGames, onlyNew = false) {
+  /**
+   * Queue the newest of these games. which: "new" for those without any analysis, "deeper"
+   * for those with a less deep one, and "all" for both.
+   */
+  async addBatch(profile, games, depth, maxGames, which = "all") {
     if (this.batches.get(profile)?.state === "running") throw new Error("A batch is still running. Cancel it first.");
-    const batch = { depth, total: 0, already_analyzed: 0, state: "running", done: 0, failed: 0, seconds: 0, error: null };
+    const batch = { depth, which, total: 0, already_analyzed: 0, state: "running", done: 0, failed: 0, seconds: 0, error: null };
     this.batches.set(profile, batch); // before waiting for anything, so that a second click is refused
     const depths = await this.archive.analyzedDepths(profile);
     if (batch.state !== "running") return;
     for (const game of games) {
       if (!canAnalyze(game)) continue;
-      if (onlyNew ? depths.has(game.id) : depths.get(game.id) >= depth) { batch.already_analyzed++; continue; }
+      const known = depths.get(game.id);
+      if (known >= depth || (known && which === "new")) { batch.already_analyzed++; continue; }
+      if (!known && which === "deeper") continue;
       if (batch.total === maxGames || ["queued", "running"].includes(this.status(profile, game.id)?.state)) continue;
       batch.total++;
       this.put(this.batched, { profile, id: game.id, batch, label: `${game.white} – ${game.black}` }, depth);
@@ -156,11 +172,21 @@ export class AnalysisQueue {
     task.job = { state: "queued", done: 0, total: 0, error: null, depth };
     this.jobs.set(`${task.profile}/${task.id}`, task.job);
     list.push(task);
-    this.working ??= this.work().finally(() => { this.working = null; });
+    this.start();
     return task.job;
   }
 
-  /** Drop a profile's waiting games and stop the running one at once. */
+  /** As many runners as there is work for, at most one per engine. */
+  start() {
+    while (this.runners < Math.min(this.engines, this.active.size + this.selected.length + this.batched.length)) {
+      this.runners++;
+      const run = this.work();
+      const all = Promise.all([this.working, run]).then(() => { if (this.working === all) this.working = null; });
+      this.working = all;
+    }
+  }
+
+  /** Drop a profile's waiting games and stop the running ones at once. */
   cancel(profile) {
     for (const name of ["selected", "batched"]) {
       this[name] = this[name].filter((task) => {
@@ -170,52 +196,75 @@ export class AnalysisQueue {
     }
     const batch = this.batches.get(profile);
     if (batch?.state === "running") batch.state = "cancelled";
-    if (this.current?.profile === profile) {
-      this.current.cancelled = true;
-      this.closeEngine(); // it can't hear "stop" while it is thinking
-      this.wake();
+    for (const task of this.active) {
+      if (task.profile !== profile) continue;
+      task.cancelled = true;
+      task.engine?.close(); // it can't hear "stop" while it is thinking
     }
+    this.wake();
   }
 
-  closeEngine() {
-    this.engine?.close();
-    this.engine = null;
+  openEngine() {
+    const engine = this.opening.then(() => Engine.open(this.createWorker));
+    this.opening = engine.catch(() => {});
+    return engine;
   }
 
   async work() {
+    let engine = null, task;
+    const close = () => {
+      if (engine) this.open--;
+      engine?.close();
+      engine = null;
+    };
     await null; // so that a whole batch is queued before the first game starts
-    while ((this.current = this.selected.shift() ?? this.batched.shift())) {
-      const task = this.current, { job } = task;
+    while ((task = this.selected.shift() ?? this.batched.shift())) {
+      this.active.add(task);
+      const { job } = task;
       job.state = "running";
       const started = performance.now();
       let broken = false;
       try {
         await this.whilePaused(task);
-        if (!this.engine) {
+        if (!engine || engine.closed) {
+          close();
           broken = true; // until it has started
-          const engine = await Engine.open(this.createWorker);
+          const opened = await this.openEngine();
           broken = false;
-          if (task.cancelled) engine.close();
-          else this.engine = engine;
+          engine = opened;
+          this.open++;
         }
         if (task.cancelled) throw new EngineClosed();
+        task.engine = engine;
         await this.analyze(task);
         job.state = "done";
       } catch (error) {
+        if (broken && !task.cancelled && this.open) { // no room for one more, but the others can go on
+          this.engines = this.open;
+          job.state = "queued";
+          this.active.delete(task);
+          (task.batch ? this.batched : this.selected).unshift(task);
+          break;
+        }
         job.state = task.cancelled ? "cancelled" : "failed";
         if (!task.cancelled) {
           job.error = describe(error);
           console.error(error);
-          this.closeEngine(); // it may have crashed: start afresh
         }
+        close(); // it may have crashed: start afresh
       }
+      task.engine = null;
+      this.active.delete(task);
       this.finish(task, (performance.now() - started - task.waited) / 1000, broken);
     }
-    this.closeEngine();
+    close();
+    this.runners--;
+    this.start(); // in case the last other runner has just left
   }
 
   finish({ job, batch, cancelled }, seconds, broken) {
     if (!batch || cancelled) return;
+    if (broken && batch.state === "failed") { job.state = "cancelled"; return; } // said once already
     if (job.state === "done") {
       batch.done++;
       batch.seconds += seconds;
@@ -234,12 +283,11 @@ export class AnalysisQueue {
   }
 
   async analyze(task) {
-    const { profile, id, job } = task;
+    const { profile, id, job, engine } = task;
     const record = await this.archive.gameRecord(profile, id);
     const game = readBoards(record.pgn);
     if (!game.ucis.length) throw new Error("Only standard and Chess960 games with moves can be analyzed");
     const { depth } = job; // it may have been raised while the game was waiting
-    const { engine } = this;
     job.total = game.boards.length;
     await engine.newGame(game.chess960);
     const scores = [];

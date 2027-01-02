@@ -16,8 +16,12 @@ function position(value) {
   return value;
 }
 
-export function cleanTraining({ kind, id, name, positions, themes, difficulty, updated }) {
+export function cleanTraining({ kind, id, name, positions, themes, difficulty, slip, updated }) {
   if (!Number.isSafeInteger(updated) || updated < 1 || updated >= 8.64e15) invalid();
+  if (kind === "slip") { // null: no longer marked, so that this also wins over an older backup
+    if (![true, false, null].includes(slip)) invalid();
+    return { kind, id: position(id), slip, updated };
+  }
   if (kind === "seen") return { kind, id: position(id), updated };
   if (kind === "set") {
     if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id) || typeof name !== "string" ||
@@ -35,7 +39,8 @@ export async function trainingData(archive, profile) {
   const sets = rows.filter((r) => r.kind === "set").sort((a, b) => a.name.localeCompare(b.name));
   const labels = new Map(rows.filter((r) => r.kind === "label").map((r) => [r.id, r]));
   const seen = new Set(rows.filter((r) => r.kind === "seen").map((r) => r.id));
-  return { sets, labels, seen };
+  const slips = new Set(rows.filter((r) => r.kind === "slip" && r.slip).map((r) => r.id));
+  return { sets, labels, seen, slips };
 }
 
 // Remember exposure even when a guided or abandoned exercise had no score.
@@ -45,6 +50,14 @@ export function markSeen(archive, profile, id) {
     if (await done(store.getKey([profile, "seen", id]))) return false;
     store.put({ profile, kind: "seen", id: position(id), updated: Date.now() });
     return true;
+  });
+}
+
+/** Say whether the move played in a position was a slip of the finger; null takes that back. */
+export function markSlip(archive, profile, id, slip) {
+  return transact(archive.db, ["training"], "readwrite", async (tx) => {
+    const store = tx.objectStore("training"), prior = await done(store.get([profile, "slip", id]));
+    store.put({ ...cleanTraining({ kind: "slip", id, slip, updated: Math.max(Date.now(), (prior?.updated ?? 0) + 1) }), profile });
   });
 }
 

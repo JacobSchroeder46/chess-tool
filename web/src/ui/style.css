@@ -283,23 +283,6 @@ details > summary { cursor: pointer; margin-top: 10px; }
 #label-form, #label-form label { display: grid; gap: 6px; min-width: 0; }
 #label-form { border-top: 1px solid var(--line); padding-top: 8px; }
 #set-feedback, #organize-feedback { color: var(--accent); overflow-wrap: anywhere; }
-#lesson { width: min(960px, 96vw); max-width: 96vw; }
-#lesson-summary { margin: 6px 0 14px; }
-#lesson-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 18px; }
-#lesson-board { margin: 0 auto 12px; max-width: 63dvh; }
-#lesson-branches section { background: var(--bg); margin: 0 0 8px; padding: 10px; border-left: 3px solid transparent; border-radius: 6px; }
-#lesson-branches section.active { border-color: var(--accent); }
-#lesson-branches .book-path { margin-top: 5px; }
-#lesson-branches button[aria-pressed=true] { background: var(--accent); }
-#lesson-why { font-size: 14px; margin: 10px 0 4px; }
-#lesson-deep { margin-top: 10px; }
-#lesson-status { margin-top: 6px; }
-@media (max-width: 720px) {
-  #lesson { padding: 12px; }
-  #lesson-body { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  #lesson-board { max-width: 42dvh; }
-  #lesson .controls { gap: 4px; font-size: 13px; }
-}
 #puzzle-list { list-style: none; margin: 10px 0 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 #puzzle-list:empty { display: none; }
 #puzzle-list li:not(:last-child) { border-bottom: 1px solid var(--line); }
@@ -407,12 +390,8 @@ dialog dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px
 dialog dd { margin: 0; }
 
 /* Free play keeps the board and engine replies together, including on phones. */
-#explore { width: min(940px, 98vw); max-width: 98vw; max-height: 96dvh; padding: 14px; }
-#explore::backdrop { background: rgb(0 0 0 / .68); }
-#explore-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; margin-top: 12px; }
-#explore-board { width: min(100%, 66dvh); margin: auto; }
 #explore-board, .explorable { touch-action: none; }
-#explore .controls { margin-top: 8px; }
+#explore-stage .controls { margin-top: 8px; }
 #explore-at { min-width: 48px; text-align: center; }
 #explore-info { min-width: 0; }
 #explore-score { color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -421,6 +400,7 @@ dialog dd { margin: 0; }
 #explore-lines .pv-moves button { padding: 8px 6px; }
 #explore-settings { border-top: 1px solid var(--line); padding-top: 6px; }
 #explore-count { font-size: 13px; }
+#explore-path[hidden] { display: none; }
 #explore-path { position: relative; display: flex; gap: 4px; min-height: 35px; overflow-x: auto; scrollbar-width: thin; margin: 7px 0; }
 #explore-path:empty::before { content: "Starting position"; align-self: center; color: var(--muted); font-size: 13px; }
 #explore-path button { flex: none; padding: 6px; font-size: 14px; }
@@ -429,10 +409,7 @@ dialog dd { margin: 0; }
 #explore-context { margin-top: 8px; }
 [id$="-explore"] { color: var(--accent); }
 @media (max-width: 700px) {
-  #explore { width: min(500px, 98vw); padding: 10px; }
-  #explore-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; }
-  #explore-board { width: min(100%, 43dvh); }
-  #explore .controls { gap: 4px; }
+  #explore-stage .controls { gap: 4px; }
   :is(#recall, #daily-dialog, #blind, #endgame-drill, #clock-drill) > .bar:first-child { gap: 5px; }
   :is(#recall, #daily-dialog, #blind, #endgame-drill, #clock-drill) h2 { font-size: 16px; }
 }
@@ -455,7 +432,7 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .pv-footer { display: flex; align-items: center; justify-content: space-between; gap: 3px; padding-right: 6px; }
 #pv-wrap { font-size: 12px; padding: 4px; margin: 4px 0; }
 #pv-list.expanded .pv-moves { flex-wrap: wrap; }
-.pv-row { display: grid; grid-template-columns: minmax(44px, auto) 1fr; gap: 5px; align-items: center; border-top: 1px solid var(--line); padding: 4px 7px; }
+.pv-row { display: grid; grid-template-columns: minmax(44px, auto) minmax(0, 1fr); gap: 5px; align-items: center; border-top: 1px solid var(--line); padding: 4px 7px; }
 .pv-score { padding: 3px; text-align: center; border-radius: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pv-score[data-side=white] { background: #efefeb; color: #162018; }
 .pv-score[data-side=black] { background: #2e3631; color: #fff; }
@@ -496,9 +473,6 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 #daily-report .daily-row > :not(:first-child) { text-align: center; }
 #daily-report details { max-height: 310px; overflow: auto; }
 #daily-report button { white-space: normal; margin: 3px 0; text-align: left; width: 100%; font-size: 13px; }
-#daily-dialog { width: min(510px, 98vw); max-width: 98vw; }
-#daily-dialog::backdrop { background: var(--bg); }
-#daily-board { max-width: min(100%, 52dvh); touch-action: none; margin: 8px auto; }
 #daily-dialog p { margin: 8px 0; }
 #daily-form input { flex: 1 0 90px; min-width: 0; width: 100px; }
 #daily-dialog .bar { gap: 6px; }
@@ -571,8 +545,6 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .clock-example-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .clock-method { margin-top: 10px; font-size: 13px; }
 .clock-method p { margin-top: 6px; }
-#clock-drill { width: min(510px, 98vw); max-width: 98vw; }
-#clock-drill::backdrop { background: var(--bg); }
 #clock-drill .bar { gap: 6px; }
 #clock-drill p { margin: 6px 0; }
 .clock-drill-status { margin-top: 6px; }
@@ -580,7 +552,6 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 #clock-drill-timer.low { color: var(--bad); }
 #clock-drill-bar { width: 100%; display: block; height: 8px; accent-color: var(--accent); margin: 4px 0 8px; }
 #clock-drill-bar.low { accent-color: var(--bad); }
-#clock-drill-board { max-width: min(100%, 50dvh); touch-action: none; margin: 8px auto; }
 #clock-drill-form input { flex: 1 0 90px; min-width: 0; width: 100px; }
 #clock-drill-feedback { white-space: pre-line; font-size: 14px; }
 #clock-drill-feedback[data-correct=true] { color: var(--accent); }
@@ -627,26 +598,16 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .heatmap-detail { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
 .heatmap-games { display: flex; flex-wrap: wrap; gap: 6px; }
 .heatmap-games button { white-space: normal; text-align: left; }
-#endgame-drill { width: min(560px, 98vw); max-width: 98vw; }
-#endgame-drill::backdrop { background: var(--bg); }
 #endgame-drill .bar { gap: 6px; }
 #endgame-drill p { margin: 6px 0; }
 .endgame-setup { margin-top: 8px; }
 #endgame-status { font-weight: 600; font-size: 14px; }
-#endgame-board { max-width: min(100%, 48dvh); touch-action: none; margin: 8px auto; }
 #endgame-form input { flex: 1 0 90px; min-width: 0; width: 100px; }
 #endgame-moves { font-size: 13px; overflow-wrap: anywhere; }
 #endgame-outcome { font-weight: 600; font-size: 14px; }
 #endgame-outcome[data-state=good] { color: var(--accent); }
 #endgame-outcome[data-state=bad] { color: var(--bad); }
 #endgame-game-summary { white-space: pre-line; }
-#endgame-step-controls { margin: 8px 0; font-size: 13px; }
-#endgame-branches { display: grid; gap: 6px; margin: 8px 0; }
-#endgame-branches section { background: var(--bg); padding: 8px 10px; border-left: 3px solid transparent; border-radius: 6px; }
-#endgame-branches section.active { border-color: var(--accent); }
-#endgame-branches .book-path { margin-top: 4px; }
-#endgame-branches button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
-#endgame-step-why { font-size: 14px; }
 #endgame-save-feedback { color: var(--accent); }
 @media (max-width: 480px) {
   #daily-dialog, #clock-drill, #endgame-drill { padding: 12px; }
@@ -676,10 +637,7 @@ kbd { padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
 .arrow[data-ink] line { stroke: var(--ink); }
 .arrow[data-ink] polygon { fill: var(--ink); }
 .square[data-ink] { box-shadow: inset 0 0 0 4px var(--ink); }
-#blind { width: min(500px, 98vw); max-width: 98vw; }
-#blind::backdrop { background: var(--bg); }
 #blind p { margin: 8px 0; }
-#blind-board { max-width: min(100%, 50vh); margin: 8px auto; }
 #blind-form input { width: 112px; min-width: 0; flex: 1 0 100px; }
 #blind-grade { gap: 5px; }
 @media (max-width: 600px) {
@@ -773,9 +731,6 @@ header h1 img { padding: 2px; background: var(--accent); border-radius: 9px; }
 .rep-item + .rep-item { border-top: 1px solid var(--line); }
 .rep-item[aria-current], .rep-item:hover { background: var(--selected); }
 .rep-item .hint { white-space: nowrap; }
-#recall { width: min(530px, 98vw); max-width: 98vw; }
-#recall::backdrop { background: var(--bg); }
-#recall-board { margin: 10px auto; max-width: min(100%, 53dvh); touch-action: none; }
 #recall-turn, #recall-status, #recall-count { margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14vh; overflow-y: auto; }
 #recall-input { width: 106px; min-width: 0; flex: 1; }
 #recall-actions { margin-top: 10px; gap: 6px; }
@@ -915,7 +870,7 @@ main:not([data-view=games]) #start-book { display: none; }
   body { padding-bottom: 66px; }
   input:not([type=checkbox], [type=radio], [type=range]), textarea { font-size: 16px !important; } /* Safari zooms in on smaller ones */
   header { flex-wrap: wrap; gap: 6px; min-height: 0; padding: 8px 12px; }
-  .board-column .controls button, #tree .controls button, #explore .controls button, #openings-bar button { padding-inline: clamp(4px, 2vw, 10px); font-size: clamp(12px, 3.5vw, 14px); }
+  .board-column .controls button, #tree .controls button, #explore-stage .controls button, #openings-bar button { padding-inline: clamp(4px, 2vw, 10px); font-size: clamp(12px, 3.5vw, 14px); }
   .switcher button, #tree-tabs button { padding-inline: 2px; font-size: clamp(12px, 3.5vw, 14px); }
   header:has(#show-menu:not([hidden])) h1 span, #profile-picker > span { display: none; }
   header h1 { margin: 0; }
@@ -1007,3 +962,65 @@ main:not([data-view=games]) #start-book { display: none; }
   .stats.cards :is(.result, .rate) { min-width: 0; margin-top: 4px; }
   #import-panel > .inline { font-size: 14px; }
 }
+
+/* Which games are analyzed: a mark in the list, and what Start would do. */
+.game-facts .analyzed { color: var(--accent); white-space: nowrap; }
+.game-facts .analyzed::before { content: " · ✓ "; }
+.game-facts .analyzed[hidden] { display: none; }
+#batch-about { flex-basis: 100%; margin: 0; }
+#batch-form select { min-width: 0; }
+
+/* Was it a slip of the finger? */
+.slip-question { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 6px 6px; color: var(--muted); font-size: 13px; }
+.slip-question span { flex: 1 1 180px; }
+.slip-question button { min-width: 56px; }
+
+/* Reviews that are due, on the Train tab. */
+#train-due { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--bg); font-size: 11px; line-height: 18px; font-weight: 700; text-align: center; }
+#train-due[hidden] { display: none; }
+@media (max-width: 1100px) {
+  [role=tab] { position: relative; }
+  #train-due { position: absolute; top: 3px; left: calc(50% + 6px); margin: 0; }
+}
+
+/* A drill has one board: to answer on, and then to compare and explore on. */
+/* From the top, so that the board stays where it is when more appears below it. */
+.drill { width: min(530px, 98vw); max-width: 98vw; max-height: 96dvh; margin-top: 2dvh; }
+.drill::backdrop { background: var(--bg); }
+.drill > .board, #explore-board { width: 100%; max-width: min(100%, 50dvh); margin: 8px auto; touch-action: none; }
+.drill > .board.replaced { display: none; }
+.exploring > :is(form, .bar:not(:first-child), .line, progress, details) { display: none; }
+#explore-info { margin-top: 10px; }
+#branch-lines { display: grid; gap: 6px; }
+#branch-lines section { padding: 8px 10px; background: var(--bg); border-left: 3px solid transparent; border-radius: 6px; }
+#branch-lines section.active { border-color: var(--accent); }
+#branch-lines .hint { margin-left: 8px; font-size: 13px; }
+#branch-lines .book-path { margin-top: 4px; }
+#branch-lines button[aria-pressed=true], #explore-path button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+#branch-why { margin: 8px 0 4px; font-size: 14px; }
+#branch-why:empty { display: none; }
+#branches .bar { margin-bottom: 10px; }
+@media (max-width: 600px) { .drill { padding: 12px; } }
+@media (min-width: 900px) {
+  /* Board on the left, everything else on the right. The last row takes what is left over. */
+  .drill { width: min(940px, 96vw); }
+  .drill[open] { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: repeat(28, auto) 1fr; column-gap: 20px; }
+  .drill > * { grid-column: 2; min-width: 0; }
+  .drill > .bar:first-child { grid-column: 1 / -1; }
+  .drill > :is(.board, #explore-stage) { grid-column: 1; grid-row: 2 / 30; align-self: start; }
+  .drill > .board, #explore-board { max-width: min(100%, 76dvh); }
+}
+
+/* The newest game, until it has been opened. */
+#latest { margin-bottom: 12px; }
+#latest h2 { margin: 0 0 4px; font-size: 17px; }
+#latest p { margin: 0 0 10px; }
+.habit { color: var(--accent); }
+#game-moments p.habit { margin: 8px 0; }
+.moment-list .habit { grid-column: 2; font-size: 13px; }
+#batch-form { margin-bottom: 12px; }
+.structure-examples ~ .hint { margin-top: 8px; }
+/* While exploring, there is one way: back to the exercise. */
+.exploring > .bar:first-child > :is(button, select):not([id$="-explore"]), .exploring > p.hint { display: none; }
+.moment-list .slip-question button { display: inline-block; width: auto; min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; text-align: center; }
+.slip-question span { flex-basis: 100%; }

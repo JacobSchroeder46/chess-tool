@@ -67,10 +67,10 @@ export async function puzzleLesson(archive, profile, puzzle, engine = null, canc
     const steps = frames(start, game.chess960, uci, rest);
     branches.push({ name, steps, text: score && scoreText(score), depth: score && (engine ? score.depth : depth), loss, good });
   }
-  add(engine ? "Fresh best" : "Saved best", baseline.best, tail(baseline.line).slice(1), baseline, 0, true);
+  add("Best move", baseline.best, tail(baseline.line).slice(1), baseline, 0, true);
   const candidates = new Map([[played.move_uci, "In the game"]]);
   if (puzzle.guess && puzzle.guess !== played.move_uci && puzzle.guess !== baseline.best) candidates.set(puzzle.guess, "Your try");
-  if (engine && baseline.best !== before.best_move_uci) candidates.set(before.best_move_uci, "Saved solution");
+  if (engine && baseline.best !== before.best_move_uci) candidates.set(before.best_move_uci, "Best before");
   for (const [uci, name] of candidates) {
     if (uci === baseline.best) { branches[0].name += " · " + name; continue; }
     if (!engine) {

@@ -9,6 +9,7 @@ import { opponentOf } from "./filters.js";
 import { legalMoves } from "./legal.js";
 import { openingNeeds } from "./openings.js";
 import { median } from "./opening-depth.js";
+import { done, startingWith, transact } from "./db.js";
 
 // Pick one observable motif per position. A generic capture or quiet move is
 // still a useful puzzle, but too broad to call a test of the same tactic.
@@ -18,12 +19,13 @@ const day = 86400000;
 const byDue = (a, b) => (a.due || Infinity) - (b.due || Infinity);
 
 export async function puzzleData(archive, profile) {
-  const [summaries, attempts, { labels, seen }] = await Promise.all([
+  const [summaries, attempts, { labels, seen, slips }] = await Promise.all([
     archive.summaries(profile), loadAttempts(archive, profile), trainingData(archive, profile),
   ]);
   const puzzles = new Map(), trained = new Map(), last = new Map();
   for (const [game_id, summary] of summaries) {
     for (const p of summary.puzzles) {
+      if (slips.has(p.position)) continue; // the player knew better
       const prior = puzzles.get(p.position);
       if (prior && prior.win_drop >= p.win_drop) continue;
       const custom = labels.get(p.position)?.themes;
@@ -164,6 +166,13 @@ export async function dailyPlan(archive, profile, goal = 10) {
   const away = trainedAt ? Math.floor((now - trainedAt) / day) : 0;
   return { goal: timed ? null : goal, done: done.size, remaining, next: plan[0] ?? null, unlock,
     waiting, catchUp, away: away >= AWAY ? away : 0 };
+}
+
+/** How many reviews are due now. Quick for a profile that has never trained. */
+export async function reviewsDue(archive, profile) {
+  const stores = ["puzzle_history", "studies", "repertoire"];
+  const counts = await transact(archive.db, stores, "readonly", (tx) => Promise.all(stores.map((name) => done(tx.objectStore(name).count(startingWith(profile))))));
+  return counts.some(Boolean) ? (await dailyPlan(archive, profile)).waiting : 0;
 }
 
 // Analyze all eligible decisions, including successes. Restricting the

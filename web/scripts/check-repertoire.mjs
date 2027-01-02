@@ -108,7 +108,9 @@ try {
   await click("#explore-close");
   await click("#rep-here");
   await click("#recall-board-explore");
-  await click("#explore-close");
+  await get("#explore-board").waitFor();
+  await page.goBack(); // out of exploring, not out of the exercise
+  await get("#recall-board").waitFor();
   await get("#recall-input").fill("d4");
   await click("#recall-form button.primary");
   await wait("#recall-status", "Unscored practice");

@@ -4,7 +4,7 @@ import { $, capital, cells, el, focus, hint, percent, rateBar, resultBar, result
 import { renderTimeManagement } from "./clock.js";
 import { renderEndgamePacks } from "./endgames.js";
 import { renderStructures } from "./structures.js";
-import { renderKing, renderLeads, renderLosses } from "./game-course.js";
+import { renderKing, renderLeads, renderLosses, renderResigned, renderSlips } from "./game-course.js";
 import { judgeOpening } from "../core/adjusted.js";
 import { versusRatings } from "./versus.js";
 
@@ -39,7 +39,7 @@ export function renderInsights(data, showOpening, recommend, clock = null, endga
       + "Use Analyze games to add more."));
   }
 
-  if (course) parts.push(renderLosses(course.data, { ...course, goTo: scrollToReport }));
+  if (course) parts.push(renderLosses(course.data, { ...course, goTo: scrollToReport }), ...renderResigned(course.data, course), ...renderSlips(course.data, course));
   const links = el("nav", { className: "insights-links", ariaLabel: "Jump to report" });
   function shortcut(label, id) {
     links.append(el("button", { type: "button", textContent: label, onclick: () => scrollToReport(id) }));

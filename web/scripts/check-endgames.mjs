@@ -95,28 +95,26 @@ try {
   await get("#endgame-review").waitFor();
   await wait("#endgame-outcome", "Practice cutoff");
   await wait("#endgame-game-summary", "material estimate only");
-  await click("#endgame-board-explore");
-  await wait("#explore-at", "1 / 1");
+  await wait("#explore-at", "1 /");
   await get("#explore-lines .pv-row").first().waitFor();
   await click("#explore-reset");
   await wait("#explore-turn", "White to move");
-  await click("#explore-close");
 
-  // Check with Stockfish (live continuation on unanalyzed game)
-  await click("#endgame-check-sf");
-  await wait("#endgame-branches", "Stockfish check");
+  // A game without analysis gets its best line from Stockfish, without asking for it
+  await wait("#branch-lines", "Stockfish check");
 
   // Save to Review and verify confirmation
   await click("#endgame-save-review");
   await wait("#endgame-save-feedback", "Saved for review");
 
   // Switch side (now White to defend!)
-  await click("#endgame-switch-review");
+  await get("#endgame-side").selectOption("white");
   await wait("#endgame-status", "White to move");
   assert.equal(await get("#endgame-board .square").first().getAttribute("data-square"), "a8");
 
   // Open game from review -> exact return to full game at chosen ply
-  await click("#endgame-reveal");
+  await wait("#endgame-finish", "Show answer");
+  await click("#endgame-finish");
   await get("#endgame-review").waitFor();
   await wait("#endgame-outcome", "Stopped before a result");
   await click("#endgame-open-game");

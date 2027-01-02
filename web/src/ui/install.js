@@ -1,9 +1,9 @@
 // The site on the home screen, and without a connection.
 import { $ } from "./dom.js";
 
-const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+export const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 // iPads call themselves Macs, but no Mac has a touch screen.
-const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 export function setupInstall() {
   const button = $("install");

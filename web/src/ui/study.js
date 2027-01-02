@@ -65,7 +65,7 @@ function store(study, remove = false) {
     if (active === record) {
       $("study-status").textContent = "Saved on this device";
       $("review-delete").hidden = false;
-      $("study-save").textContent = "Open review";
+      $("study-save").textContent = "Saved · Open";
       if (!remove && page.state().view === "review" && pending === 1) renderDetails();
     }
     if (index < 0 || remove) {
@@ -144,7 +144,7 @@ function position() {
   const { game, practice, line, ply, view } = page.state();
   const ready = supported(game) && !practice;
   $("review-editor").hidden = !ready;
-  $("study-save").disabled = $("study-blind").disabled = !ready;
+  $("study-save").disabled = !ready;
   $("study-continuations").replaceChildren();
   if (!ready) { active = null; return; }
   const s = selected();
@@ -155,11 +155,11 @@ function position() {
     for (const input of fields()) input.value = s[input.name] ?? "";
     $("study-status").textContent = saved ? "Saved on this device" : "Edits save automatically";
   }
-  $("study-save").textContent = saved ? "Open review" : "Save for review";
+  $("study-save").textContent = saved ? "Saved · Open" : "Save for review";
   $("review-position").textContent = label(s);
   $("review-delete").hidden = !saved;
   $("review-star").setAttribute("aria-pressed", String(s.pinned));
-  $("review-star").textContent = s.pinned ? "★ Pinned" : "☆ Pin";
+  $("review-star").textContent = s.pinned ? "★ On top" : "☆ Keep on top";
   $("clear-marks").disabled = !s.marks.length;
   const alternatives = new Map();
   for (const other of game.studies) {
@@ -292,7 +292,7 @@ export function initStudy(parts) {
   const click = (id, fn) => $(id).addEventListener("click", guard(fn));
   click("study-save", async () => {
     page.stopPlaying();
-    await store(selected());
+    if (!selected().updated) return store(selected()); // and the button leads there from now on
     await page.review();
     $("study-form").elements.namedItem("title").focus();
   });
@@ -300,12 +300,6 @@ export function initStudy(parts) {
   click("review-star", async () => { await edit({ pinned: !active.pinned }); position(); });
   click("review-delete", () => { if (confirm("Delete this position, its notes and attempts? Other branches stay saved.")) return store(active, true); });
   click("review-blind", startBlind);
-  click("study-blind", startBlind);
-  click("puzzle-drill", async () => {
-    const p = page.state().game.puzzle;
-    await page.openGame(p.game_id, p.ply - 1);
-    if (page.state().game?.id === p.game_id) startBlind();
-  });
   click("review-due", () => { const first = dueRows()[0]; if (first) return visit(first, true); });
   click("review-print", () => window.print());
   click("review-export", () => {

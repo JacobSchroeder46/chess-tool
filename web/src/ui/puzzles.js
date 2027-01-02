@@ -2,7 +2,6 @@
 
 import { core } from "./core.js";
 import { setupTraining } from "./training.js";
-import { setupLesson } from "./lesson.js";
 import { $, capital, el, formatDate, guard, percent, showError } from "./dom.js";
 
 const PAGE = 30;
@@ -35,7 +34,6 @@ export function resetPuzzles() {
 export function setUpPuzzles(parts) {
   board = parts;
   training = setupTraining({ board, load: loadPuzzles, selection: () => session, shuffle });
-  setupLesson(board);
   $("puzzle-status").addEventListener("change", guard(() => loadPuzzles()));
   $("puzzle-theme").addEventListener("change", guard(() => loadPuzzles()));
   $("puzzle-refresh").addEventListener("click", guard(() => loadPuzzles(true)));
@@ -290,7 +288,6 @@ function showResult(text, state = "") {
 
 function resetPuzzle() {
   board.game().checked = false;
-  $("puzzle-drill").hidden = $("puzzle-compare").hidden = true;
   showResult("");
   $("puzzle-retry").hidden = true;
   $("puzzle-show").hidden = false;
@@ -373,7 +370,6 @@ async function check(game, guess) {
 
 function finish(result, text) {
   const over = result.correct || result.verdict === "shown";
-  $("puzzle-drill").hidden = $("puzzle-compare").hidden = !over;
   if (over && result.best_line.includes(" ")) text += ` Best line: ${result.best_line}.`;
   if (over && result.themes?.length) text += " Engine move · " + result.themes.map((t) => t.name + ": " + t.why).join(" ");
   showResult(text, result.correct ? "right" : over ? "" : "wrong");

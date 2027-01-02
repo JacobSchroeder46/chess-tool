@@ -160,7 +160,7 @@ describe("the opponent", () => {
     expect(await coverage()).toMatchObject({ games: 2, analyzed: 1, waiting: 1 });
     expect(await coverage({ last_games: 1 })).toMatchObject({ games: 1, analyzed: 1, waiting: 0 });
     // The rest, without repeating the analyzed one at the greater depth.
-    await core("analyzeBatch", "tester", {}, 500, 12, true);
+    await core("analyzeBatch", "tester", {}, 500, 12, "new");
     await service.analyses.working;
     expect((await core("batchStatus", "tester")).batch).toMatchObject({ total: 1, done: 1, already_analyzed: 1 });
     expect(await coverage()).toMatchObject({ analyzed: 2, waiting: 0 });

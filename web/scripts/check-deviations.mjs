@@ -78,7 +78,7 @@ try {
   await tap("#board-explore");
   for (const san of ["Bc4", "Nc6", "d3"]) {
     await get("#explore-input").fill(san);
-    await tap("#explore-form button");
+    await tap("#explore-form button:not([type=button])");
   }
   await tap("#explore-save-plan");
   await wait("#plan-preview", "3. d3");

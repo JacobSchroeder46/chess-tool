@@ -4,7 +4,8 @@
 import { groupBy, judgesByScore, results } from "./coaching.js";
 import { cleanFilters, opponentOf } from "./filters.js";
 import { capped, tenth } from "./quality.js";
-import { lossReport, summarizeTurn } from "./turning.js";
+import { pieceAt, slipMarks, slipReport, summarizeSlips } from "./slips.js";
+import { lossReport, resignReport, summarizeResigned, summarizeTurn } from "./turning.js";
 
 export const CLEAR = 200, WINNING = 500; // centipawns for the player
 const GONE = 100; // a lead below this has slipped away
@@ -93,18 +94,8 @@ export function summarizeKing(game, run, positions) {
   return king;
 }
 
-function pieceAt(fen, square) {
-  const row = fen.split("/", 8)[8 - Number(square[1])];
-  let file = "abcdefgh".indexOf(square[0]);
-  for (const ch of row) {
-    if (ch === " ") return null;
-    if (ch >= "1" && ch <= "8") { file -= Number(ch); if (file < 0) return null; }
-    else if (file-- === 0) return ch;
-  }
-  return null;
-}
-
-export const summarizeCourse = (game, run, positions) => ({ lead: summarizeLead(game, run, positions), king: summarizeKing(game, run, positions), turn: summarizeTurn(game, run, positions) });
+export const summarizeCourse = (game, run, positions) => ({ lead: summarizeLead(game, run, positions), king: summarizeKing(game, run, positions), turn: summarizeTurn(game, run, positions),
+  slips: summarizeSlips(game, run, positions), resigned: summarizeResigned(game, run, positions) });
 
 const about = (game) => ({ gameId: game.id, date: game.end_time, opponent: opponentOf(game), color: game.color, result: game.result });
 const newest = (a, b) => (b.sort_time ?? 0) - (a.sort_time ?? 0) || b.id - a.id;
@@ -147,7 +138,8 @@ function kingReport(games) {
 }
 
 export async function courseReport(archive, profile, params) {
-  const [found, course] = await Promise.all([archive.find(profile, params), archive.course(profile)]);
+  const [found, course, marks] = await Promise.all([archive.find(profile, params), archive.course(profile), slipMarks(archive, profile)]);
   const games = found.filter((game) => game.color && game.result && course.has(game.id)).map((game) => ({ ...game, ...course.get(game.id) }));
-  return { games: games.length, judged: judgesByScore(cleanFilters(params)), leads: leadReport(games), king: kingReport(games), losses: lossReport(games) };
+  return { games: games.length, judged: judgesByScore(cleanFilters(params)), leads: leadReport(games), king: kingReport(games), losses: lossReport(games, marks),
+    resigned: resignReport(games), slips: slipReport(games, marks) };
 }

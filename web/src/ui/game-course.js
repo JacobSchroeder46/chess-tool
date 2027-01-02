@@ -1,5 +1,5 @@
 // Insights → Leads and comebacks, and King safety.
-import { capital, cells, el, focus, foldList, formatDate, guard, heading, hint, percent, rateBar, resultBar, table } from "./dom.js";
+import { capital, cells, el, focus, foldList, formatClock, formatDate, guard, heading, hint, percent, rateBar, resultBar, table } from "./dom.js";
 
 const plural = (n, word) => `${n.toLocaleString()} ${n === 1 ? word : word + "s"}`;
 const pawns = (cp) => (Math.abs(cp) >= 1000 ? `${cp < 0 ? "−" : "+"}10 or more` : `${cp < 0 ? "−" : "+"}${(Math.abs(cp) / 100).toFixed(1)}`);
@@ -40,6 +40,7 @@ function examples(key, title, items, describe, act) {
 const PLACES = {
   opening: ["In the opening", "opening", ["Openings report", "insights-openings"]], middlegame: ["In the middlegame", "middlegame", null],
   endgame: ["In the endgame", "endgame", ["Endgame report", "insights-endgames"]],
+  slip: ["By a slip of the finger", null, null],
   clock: ["On the clock", null, ["Time report", "time-management-title"]], other: ["Without falling behind for good", null, null],
 };
 const ROUND = 5; // positions to practice in one go
@@ -62,7 +63,7 @@ export function renderLosses({ losses }, act) {
   for (const group of losses.groups) {
     const [label, , report] = PLACES[group.where], bar = rateBar(group.games, losses.analyzed, `${group.games}`);
     const head = el("summary", {}, el("span", { textContent: label }), bar);
-    const ready = group.examples.filter((item) => item.playable).slice(0, ROUND), tools = el("div", { className: "bar" });
+    const ready = (group.where === "slip" ? [] : group.examples).filter((item) => item.playable).slice(0, ROUND), tools = el("div", { className: "bar" });
     if (ready.length) {
       tools.append(el("button", { type: "button", className: "primary", textContent: ready.length === 1 ? "Practice this position" : `Practice the newest ${ready.length}`,
         onclick: guard(() => act.replay(ready.map(({ gameId, revision, key, ply }) => ({ gameId, revision, key, ply })))) }));
@@ -82,6 +83,52 @@ export function renderLosses({ losses }, act) {
     hint("A single move gave it away if it cost at least 15 points of winning chances, as much as a blunder. Your opponent’s good play and the clock can matter too.")));
   return box;
 }
+/** Lost games given up while there was still something to play for. */
+export function renderResigned({ resigned }, act) {
+  if (!resigned.resigned) return [];
+  const box = section("resigned", "Resigned too early?"), { early, even } = resigned;
+  box.append(hint(early ? `You resigned ${early} of ${plural(resigned.resigned, "analyzed game")} with more than a 25% chance left${even ? `, ${even} of them in a position that was still about even` : ""}.`
+    : `No. In all ${plural(resigned.resigned, "analyzed game")} you resigned, the position was lost.`.replace("all 1 analyzed game", "the one analyzed game")));
+  if (early) {
+    const list = el("div", { className: "structure-examples" });
+    const rows = resigned.examples.map((item) => exampleRow(item, `Move ${item.number} · winning chances ${item.chance}%${item.clock === null ? "" : ` · ${formatClock(item.clock)} left`}`, act));
+    folds.resigned ??= { open: false };
+    box.append(list, foldList(list, rows, 3, "games", folds.resigned),
+      hint("Chances are Stockfish’s and assume good moves, so some of these were hard to hold. Press Play on to find out. Lichess games you left count as resigned too."));
+  }
+  return [box];
+}
+
+/** Blunders right next to the best square. Only the player knows which were slips. */
+export function renderSlips({ slips }, { openPosition, mark }) {
+  if (!slips.open && !slips.marked) return [];
+  const box = section("slips", "Slips of the finger"), list = el("div", { className: "structure-examples" });
+  const describe = (open, marked) => (open ? `${plural(open, "blunder")} landed right next to the best square. Some will be real mistakes, so you decide. ` : "")
+    + (marked ? `${plural(marked, "move")} marked as ${marked === 1 ? "a slip stays" : "slips stay"} out of your puzzles and training.` : "");
+  const text = hint(describe(slips.open, slips.marked)), counts = { ...slips };
+  const rows = slips.examples.map((item) => {
+    const row = el("div", { className: "structure-example" }), actions = el("div", { className: "structure-example-actions" });
+    const decide = (slip) => guard(async () => {
+      await mark(item.key, slip);
+      if (slip !== null) { counts.open--; counts.marked += Number(slip); } else { counts.open++; counts.marked -= Number(row.dataset.slip === "true"); }
+      row.dataset.slip = String(slip);
+      text.textContent = describe(counts.open, counts.marked);
+      draw(slip);
+    });
+    const draw = (slip) => actions.replaceChildren(...(slip === null
+      ? [["Open", guard(() => openPosition(item))], ["Slip", decide(true)], ["Mistake", decide(false)]] : [["Undo", decide(null)]])
+      .map(([textContent, onclick]) => el("button", { type: "button", textContent, onclick })), ...(slip === null ? [] : [el("span", { className: "hint", textContent: slip ? "Marked as a slip" : "A real mistake" })]));
+    draw(null);
+    row.append(el("div", { className: "structure-example-info" }, el("strong", { textContent: `${formatDate(item.date)} vs ${item.opponent}` }),
+      el("span", { className: "hint", textContent: `Move ${item.number} · ${item.san} instead of ${item.best}` })), actions);
+    return row;
+  });
+  folds.slips ??= { open: false };
+  box.append(text, list, foldList(list, rows, 3, "moves", folds.slips));
+  if (rows.length) box.append(hint("King and pawn moves are left out, because their squares are always next to each other. Centipawn loss still counts every move."));
+  return [box];
+}
+
 const describeLoss = ({ number, from, to, single }) => `Move ${number} · winning chances ${from}%\u00a0→\u00a0${to}%${single ? "" : " · little by little"}`;
 
 export function renderLeads({ judged, leads }, act) {

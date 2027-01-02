@@ -138,14 +138,6 @@ export function exploreFrom(moves, start, color, reason = "") {
   if (color) chosen = color;
 }
 
-/** Open the builder on a position, to save an answer there. */
-export async function prepareFrom(moves, start, color) {
-  exploreFrom(moves, start, color);
-  mode = "build";
-  await loadOpenings();
-  $("tree").scrollIntoView({ block: "start" });
-}
-
 /** What the arrow keys and Home do while this tab is open. True if the key was used. */
 export function openingsKey(key) {
   const button = { ArrowLeft: "tree-back", Home: "tree-reset" }[key];

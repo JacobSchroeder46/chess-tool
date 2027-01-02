@@ -137,10 +137,10 @@ export async function openingArchive(games) {
   await app.imported("importPgn", "Tester", new Blob([pgns.join("\n\n")]));
   const stored = (await app.service.archive.games("tester")).toSorted((a, b) => a.sort_time - b.sort_time);
   expect(stored).toHaveLength(games.length);
-  for (const [i, { cps, rows }] of games.entries()) {
+  for (const [i, { cps, rows, best = {} }] of games.entries()) {
     if (!cps) continue;
     const { boards, ucis } = readBoards(pgns[i]);
-    const scores = boards.map((_, ply) => ({ cp: cps[Math.min(ply, cps.length - 1)], mate: null, best: "a1a1", line: "x" }));
+    const scores = boards.map((_, ply) => ({ cp: cps[Math.min(ply, cps.length - 1)], mate: null, best: "a1a1", line: "x", ...best[ply] }));
     await app.service.archive.saveAnalysis("tester", stored[i].id, stored[i].pgn_sha256,
       { engine: "x", depth: 10, capped: 0, rows: gradeGame(boards, ucis, scores).slice(0, rows) });
   }

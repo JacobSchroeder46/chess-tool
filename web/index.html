@@ -49,6 +49,11 @@
     <label>Your name in the file <input name="username" required pattern="[A-Za-z0-9_\-]+" maxlength="64" autocomplete="off"></label>
     <button>Import .pgn</button>
   </form>
+  <form id="link-form">
+    <label>Link to one of your games <input name="link" required maxlength="500" placeholder="lichess.org/… or chess.com/game/…" autocomplete="off" spellcheck="false" inputmode="url"></label>
+    <button>Open game</button>
+    <button id="paste-link" type="button" hidden>Paste and open</button>
+  </form>
   <p class="hint">Adds this player's games to the profile. Games that are already here aren't added twice.</p>
   <label class="inline"><input id="auto-sync" type="checkbox" checked> Get new games when I open the site, from the sites I have used here</label>
   <label class="inline"><input id="auto-analyze" type="checkbox"> Analyze new games right away. This uses more battery.</label>
@@ -100,7 +105,7 @@
     <button role="tab" id="tab-games" data-view="games" aria-controls="games-view" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></svg><span>Games</span></button>
     <button role="tab" id="tab-openings" data-view="openings" aria-controls="openings-view" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg><span>Openings</span></button>
     <button role="tab" id="tab-puzzles" data-view="puzzles" aria-controls="puzzles" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.300-1 2H9c0-.7-.3-1.300-1-2z"/></svg><span>Puzzles</span></button>
-    <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Train</span></button>
+    <button role="tab" id="tab-review" data-view="review" aria-controls="review" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Train<b id="train-due" hidden></b></span></button>
     <button role="tab" id="tab-insights" data-view="insights" aria-controls="insights" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20V10"/></svg><span>Insights</span></button>
     <button role="tab" id="tab-trends" data-view="trends" aria-controls="trends" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-6 4 3 7-8M15 6h5v5"/></svg><span>Trends</span></button>
   </div>
@@ -128,6 +133,7 @@
       <label>Time class <select name="time_class"><option value="">Any</option></select></label>
       <label>Color <select name="color"><option value="">Any</option><option value="white">White</option><option value="black">Black</option></select></label>
       <label>Result <select name="result"><option value="">Any</option><option value="win">Win</option><option value="loss">Loss</option><option value="draw">Draw</option></select></label>
+      <label>Analysis <select name="analyzed"><option value="">Any</option><option value="yes">Analyzed</option><option value="no">Not analyzed</option></select></label>
       <label>Period <select id="period"><option value="">Any time</option><option value="last">In the last…</option><option value="dates">Between dates</option></select></label>
       <span class="group" id="period-last" hidden>
         <label>Number <input id="period-amount" type="number" min="1" max="9999" value="30"></label>
@@ -189,10 +195,13 @@
     </div>
     <p id="index-note" class="hint" hidden></p>
     <form id="batch-form" class="box" hidden>
-      <label>Max games <input name="max_games" type="number" min="1" max="500" value="20" required></label>
+      <p id="batch-about" role="status"></p>
+      <label class="wide">Which games <select name="which"><option value="new">Not analyzed yet</option><option value="deeper">Analyzed, but less deep</option></select></label>
+      <label>How many <input name="max_games" type="number" min="1" max="500" value="20" required></label>
       <label>Depth <input name="depth" type="number" min="6" max="30" required></label>
+      <label>At once <select name="engines"></select></label>
       <button class="primary">Start</button>
-      <p class="hint">Analyzes the newest matching games that don't have this depth yet. Each step deeper takes noticeably longer.</p>
+      <p class="hint">Every finished game is saved, so you can stop at any time. Each step deeper takes noticeably longer. Filters choose which games count here.</p>
     </form>
     <div id="batch" class="box" hidden>
       <progress id="batch-progress" aria-label="Analysis progress"></progress>
@@ -252,7 +261,7 @@
         <div id="review-path" class="bar"></div>
         <div class="bar" id="review-tools">
           <button id="review-pin">Pin to compare</button><button id="review-blind">Blind review</button>
-          <button id="review-star" aria-pressed="false">★ Pin</button>
+          <button id="review-star" aria-pressed="false">☆ Keep on top</button>
           <button id="review-delete" hidden>Delete</button>
         </div>
         <div id="compare" hidden>
@@ -304,6 +313,11 @@
       <div id="review-list"></div>
     </div>
     <div id="games-view" role="tabpanel" aria-labelledby="tab-games">
+    <section id="latest" class="card" aria-labelledby="latest-title" hidden>
+      <h2 id="latest-title"></h2>
+      <p id="latest-about"></p>
+      <button id="latest-open" class="primary"></button>
+    </section>
     <table id="game-list" aria-label="Your games"><tbody id="games"></tbody></table>
     <div class="bar" id="pager">
       <button id="newer">Newer</button><span id="page"></span><button id="older">Older</button>
@@ -550,9 +564,7 @@
               <button id="puzzle-retry" class="primary">Try again</button>
               <button id="puzzle-show">Show answer</button>
               <button id="puzzle-next">Next puzzle</button>
-              <button id="puzzle-compare" hidden>Compare lines</button>
               <button id="puzzle-game">Open full game</button>
-              <button id="puzzle-drill" hidden>Train this position</button>
             </div>
             <details id="puzzle-organize">
               <summary>Save to a set</summary>
@@ -618,7 +630,6 @@
           <div class="bar full-game" id="study-inputs">
             <form class="bar" id="move-form"><input name="move" aria-label="Enter a move in algebraic or coordinate notation" placeholder="Nf3 or g1f3" maxlength="12" autocomplete="off"><button>Move</button></form>
             <label class="inline"><input id="live-on" type="checkbox" checked> Live eval</label>
-            <button id="study-blind">Blind review</button>
           </div>
           <p id="position-info" class="hint full-game"></p>
           <button id="find-position">Find games with this position</button>
@@ -640,43 +651,44 @@
     </div>
   </section>
 </main>
-<dialog id="explore" aria-labelledby="explore-title">
-  <div class="bar">
-    <h2 id="explore-title">Explore</h2>
-    <span class="spacer"></span>
-    <label class="inline"><input id="explore-live" type="checkbox" checked> Live lines</label>
-    <button id="explore-close">Close</button>
+<dialog id="explore" class="drill" aria-labelledby="explore-title">
+  <div class="bar"><h2 id="explore-title">Explore</h2><span class="spacer"></span><button id="explore-close">Close</button></div>
+  <!-- Both parts move into a drill while its own board is being explored. -->
+  <div id="explore-stage">
+    <div id="explore-board" class="board" role="img"></div>
+    <div id="explore-promo" class="controls" hidden></div>
+    <div class="controls">
+      <button id="explore-reset" title="Reset to starting position (Home)">Reset</button>
+      <button id="explore-prev" aria-label="Previous move">◀</button>
+      <span id="explore-at" class="hint"></span>
+      <button id="explore-next" aria-label="Next move">▶</button>
+      <button id="explore-flip">Flip</button>
+    </div>
   </div>
-  <div id="explore-layout">
-    <div>
-      <div id="explore-board" class="board" role="img"></div>
-      <div id="explore-promo" class="controls" hidden></div>
-      <div class="controls">
-        <button id="explore-reset" title="Reset to starting position (Home)">Reset</button>
-        <button id="explore-prev" aria-label="Undo move">◀</button>
-        <span id="explore-at" class="hint"></span>
-        <button id="explore-next" aria-label="Redo move">▶</button>
-        <button id="explore-flip">Flip</button>
-      </div>
+  <div id="explore-info">
+    <section id="branches" hidden>
+      <div id="branch-lines"></div>
+      <p id="branch-why" role="status"></p>
+      <div class="bar"><span id="branch-status" class="hint spacer" role="status"></span><button id="branch-deep" hidden>Check deeper</button></div>
+    </section>
+    <div class="bar"><strong id="explore-turn"></strong><span class="spacer"></span><strong id="explore-score"></strong></div>
+    <div id="explore-path" aria-label="Explored moves"></div>
+    <div id="explore-lines"></div>
+    <div class="bar" id="explore-settings">
+      <label class="inline"><input id="explore-live" type="checkbox" checked> Live lines</label>
+      <span class="hint spacer" id="explore-note" role="status"></span>
+      <select id="explore-count" aria-label="Number of Stockfish lines">
+        <option value="1">1 line</option><option value="2" selected>2 lines</option><option value="3">3 lines</option>
+      </select>
     </div>
-    <div id="explore-info">
-      <div class="bar"><strong id="explore-turn"></strong><span class="spacer"></span><strong id="explore-score"></strong></div>
-      <div id="explore-lines"></div>
-      <div class="bar" id="explore-settings">
-        <span class="hint spacer" id="explore-note" role="status"></span>
-        <select id="explore-count" aria-label="Number of Stockfish lines">
-          <option value="1">1 line</option><option value="2" selected>2 lines</option><option value="3">3 lines</option>
-        </select>
-      </div>
-      <div id="explore-path" aria-label="Explored moves"></div>
-      <form id="explore-form" class="bar">
-        <input id="explore-input" aria-label="Explore a move" placeholder="Nf3 or g1f3" autocomplete="off" maxlength="12" required>
-        <button>Play</button>
-      </form>
-      <p class="error" id="explore-error" role="alert"></p>
-      <div class="bar"><button id="explore-save-plan" hidden>Save to repertoire</button><span id="explore-plan-result" class="hint" role="status"></span></div>
-      <p id="explore-context" class="hint"></p>
-    </div>
+    <form id="explore-form" class="bar">
+      <input id="explore-input" aria-label="Explore a move" placeholder="Nf3 or g1f3" autocomplete="off" maxlength="12" required>
+      <button>Play</button>
+      <button type="button" id="explore-save-plan" hidden>Save to repertoire</button>
+    </form>
+    <p class="error" id="explore-error" role="alert"></p>
+    <p id="explore-plan-result" class="hint" role="status"></p>
+    <p id="explore-context" class="hint"></p>
   </div>
 </dialog>
 <dialog id="save-plan" aria-labelledby="save-plan-title">
@@ -687,31 +699,7 @@
   <div class="bar"><button class="primary" id="plan-single"></button><button id="plan-line"></button></div>
   <p id="plan-error" class="error" role="alert"></p>
 </dialog>
-<dialog id="lesson" aria-labelledby="lesson-title">
-  <div class="bar"><h2 id="lesson-title">Compare lines</h2><span class="spacer"></span><button id="lesson-close">Close</button></div>
-  <p class="hint" id="lesson-summary"></p>
-  <div id="lesson-body" hidden>
-    <div>
-      <div id="lesson-board" class="board" role="img"></div>
-      <div class="controls">
-        <button id="lesson-start">Start</button>
-        <button id="lesson-prev" aria-label="Previous move">◀</button>
-        <span id="lesson-at"></span>
-        <button id="lesson-next" aria-label="Next move">▶</button>
-        <button id="lesson-flip">Flip</button>
-        <button id="lesson-board-explore" hidden>Explore</button>
-      </div>
-    </div>
-    <div>
-      <div id="lesson-branches"></div>
-      <p id="lesson-why" role="status"></p>
-      <p class="hint" id="lesson-material"></p>
-      <button id="lesson-deep">Recheck with Stockfish</button>
-      <p class="hint" id="lesson-status" role="status"></p>
-    </div>
-  </div>
-</dialog>
-<dialog id="recall" aria-labelledby="recall-title">
+<dialog id="recall" class="drill" aria-labelledby="recall-title">
   <div class="bar"><h2 id="recall-title">Opening recall</h2><span class="spacer"></span><button id="recall-board-explore" hidden>Explore</button><button id="recall-close">Close</button></div>
   <p id="recall-turn"></p>
   <div id="recall-board" class="board" role="img"></div>
@@ -732,7 +720,7 @@
   <div id="recall-actions" class="bar"></div>
   <p class="hint" id="recall-count"></p>
 </dialog>
-<dialog id="daily-dialog" aria-labelledby="daily-heading">
+<dialog id="daily-dialog" class="drill" aria-labelledby="daily-heading">
   <div class="bar"><h2 id="daily-heading">Today’s training</h2><span class="spacer"></span><button id="daily-board-explore" hidden>Explore</button><button id="daily-close">Close</button></div>
   <p id="daily-prompt"></p>
   <div id="daily-board" class="board" role="img"></div>
@@ -742,12 +730,12 @@
   </form>
   <p id="daily-feedback" role="status"></p>
   <div class="bar" id="daily-actions" hidden>
-    <button id="daily-compare">Compare lines</button><button id="daily-prepare" hidden>Save an answer →</button><span class="spacer"></span>
+    <button id="daily-prepare" hidden>Save this move</button><span class="spacer"></span>
     <button class="primary" id="daily-next">Next</button>
   </div>
   <p class="hint" id="daily-tally"></p>
 </dialog>
-<dialog id="clock-drill" aria-labelledby="clock-drill-title">
+<dialog id="clock-drill" class="drill" aria-labelledby="clock-drill-title">
   <div class="bar">
     <h2 id="clock-drill-title">Clock-pressure drill</h2><span class="spacer"></span>
     <select id="clock-drill-budget" aria-label="Countdown limit">
@@ -772,8 +760,6 @@
   </form>
   <p id="clock-drill-feedback" role="status"></p>
   <div class="bar" id="clock-drill-actions" hidden>
-    <button id="clock-drill-compare">Compare lines</button>
-    <button id="clock-drill-toggle" hidden>Show game move</button>
     <button id="clock-drill-retry">Try again</button>
     <button id="clock-drill-open">Open game</button>
     <span class="spacer"></span>
@@ -781,7 +767,7 @@
   </div>
   <p class="hint" id="clock-drill-tally"></p>
 </dialog>
-<dialog id="endgame-drill" aria-labelledby="endgame-drill-title">
+<dialog id="endgame-drill" class="drill" aria-labelledby="endgame-drill-title">
   <div class="bar">
     <h2 id="endgame-drill-title">Endgame drill</h2><span class="spacer"></span>
     <button id="endgame-board-explore" hidden>Explore</button><button id="endgame-drill-close">Close</button>
@@ -802,28 +788,15 @@
   <p id="endgame-moves" class="hint" hidden></p>
   <div id="endgame-play-actions" class="bar" hidden>
     <button id="endgame-undo">Undo</button>
-    <button id="endgame-switch-live">Switch side</button>
     <button id="endgame-finish" class="primary">Finish &amp; explain</button>
-    <button id="endgame-reveal">Reveal</button>
   </div>
   <div id="endgame-review" hidden>
     <p id="endgame-outcome" role="status"></p>
     <p id="endgame-game-summary" class="hint"></p>
-    <div id="endgame-step-controls" class="controls" hidden>
-      <button id="endgame-step-start">Start</button>
-      <button id="endgame-step-prev" aria-label="Previous move">◀</button>
-      <span id="endgame-step-at"></span>
-      <button id="endgame-step-next" aria-label="Next move">▶</button>
-    </div>
-    <div id="endgame-branches"></div>
-    <p id="endgame-step-why" role="status"></p>
-    <p id="endgame-step-material" class="hint"></p>
     <div id="endgame-review-actions" class="bar">
-      <button id="endgame-check-sf" hidden>Check with Stockfish</button>
       <button id="endgame-analyze-game" hidden>Analyze game</button>
       <button id="endgame-save-review">Save for review</button>
       <button id="endgame-retry">Try again</button>
-      <button id="endgame-switch-review">Switch side</button>
       <button id="endgame-open-game">Open game</button>
       <span class="spacer"></span>
       <button id="endgame-next" class="primary" hidden>Next</button>
@@ -832,7 +805,7 @@
   </div>
   <p class="hint">Endgame practice stays separate from first-try puzzle and opening recall scores.</p>
 </dialog>
-<dialog id="blind" aria-labelledby="blind-heading">
+<dialog id="blind" class="drill" aria-labelledby="blind-heading">
   <div class="bar"><h2 id="blind-heading">Blind review</h2><span class="spacer"></span><button id="blind-board-explore" hidden>Explore</button><button id="blind-flip">Flip</button><button id="blind-close">Close</button></div>
   <p id="blind-prompt"></p>
   <div class="board" id="blind-board" role="img"></div>
@@ -863,9 +836,14 @@
   </dl>
   <h3>Every board</h3>
   <p>Tap a piece, then a square, to try a move. <b>Explore</b> opens a free board where nothing is scored. <b>Reset</b> goes back to where you started.</p>
+  <h3>After a game on Chess.com or Lichess</h3>
+  <p>Just open this site. Your newest game comes by itself and is at the top, ready to review.</p>
+  <p>For one particular game, copy its link and use <b>Add games</b> → <b>Paste and open</b>. On Android, once this site is installed, choose it in the <b>Share</b> menu of the chess app instead.</p>
+  <p id="bookmark-help">On a computer, drag <a id="bookmark">Review in Chess archive</a> to your bookmarks bar. Click it on a game’s page to open that game here.</p>
   <h3>On your home screen</h3>
   <p id="install-help">Add the site to your home screen to open it like an app. In Chrome, open the browser’s menu and choose <b>Add to Home screen</b>.</p>
   <p id="install-apple" hidden>On an iPhone or iPad, tap <b>Share</b>, then <b>Add to Home Screen</b>. The app there keeps its own data and starts empty, so save a full <b>Backup</b> here first and restore it in the app.</p>
+  <label id="badge-choice" class="inline" hidden><input id="badge" type="checkbox"> Show how many reviews are due on the app’s icon</label>
   <p id="offline-state" class="hint" role="status"></p>
   <h3>Your data</h3>
   <p>Games and progress are kept in this browser only. Clearing its data removes them, so save a <b>Backup</b> now and then. A backup also moves everything to another device. New games are fetched when you open the site. Turn that off under <b>Add games</b>.</p>

@@ -7,7 +7,6 @@ import { clockReports } from "./clock-review.js";
 import { clockChart } from "./clock-chart.js";
 import { core } from "./core.js";
 import { $, capital, cells, el, focus, formatClock, formatDate, guard, heading, hint, percent, rateBar, showError, table, tiles } from "./dom.js";
-import { openLesson } from "./lesson.js";
 
 const number = (value) => (value === null || value === undefined ? "–" : String(Math.round(value)));
 const secondsText = (value) => (value === null || value === undefined ? "–" : value < 60 ? `${value.toFixed(1)}s` : formatClock(value));
@@ -255,7 +254,8 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
     });
     const d = active;
     offerExplore(boardEl, {
-      root: d.task.fen, path: d.done && d.bestView ? [d.move] : [], flipped: d.color === "black",
+      root: d.task.fen, path: d.done && d.move ? [d.move] : [], flipped: d.color === "black",
+      compare: d.result && { profile: d.profile, puzzle: d.result.lesson },
       chess960: d.task.chess960, free: d.done, busy: d.busy, assisted: !d.done && !d.retried,
       enter() {
         if (d.done || d.busy) return;
@@ -386,9 +386,6 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
 
     const bestMove = d.legal.find((m) => m.uci === result.best.uci);
     const displayMove = result.correct && move ? move : bestMove ?? move;
-    d.bestView = displayMove;
-    d.gameView = d.legal.find((m) => m.uci === result.played.uci) ?? null;
-    d.showingGame = false;
     if (displayMove) {
       d.move = displayMove;
       d.fen = displayMove.fen;
@@ -402,20 +399,6 @@ export function setupClockDrill({ profile, openGame, stopPlaying, stopLive }) {
     }
     updateTally();
 
-    const toggleBtn = $("clock-drill-toggle");
-    toggleBtn.hidden = !d.gameView || !d.bestView || d.gameView.uci === d.bestView.uci;
-    toggleBtn.textContent = "Show game move";
-    toggleBtn.onclick = () => {
-      if (!active || active !== d) return;
-      d.showingGame = !d.showingGame;
-      const target = d.showingGame ? d.gameView : d.bestView;
-      d.move = target;
-      d.fen = target.fen;
-      toggleBtn.textContent = d.showingGame ? "Show best move" : "Show game move";
-      draw();
-    };
-
-    $("clock-drill-compare").onclick = () => openLesson(d.profile, d.color, result.lesson);
     $("clock-drill-open").onclick = guard(async () => {
       const { gameId, ply } = d.task;
       close();

@@ -201,22 +201,16 @@ try {
   await get("#explore-board [data-square=b8]").tap();
   await get("#explore-board [data-square=c6]").tap();
   await wait("#explore-path", "Nc6");
-  await click("#explore-close");
+  await click("#clock-drill-board-explore");
   await wait("#clock-drill-feedback", "Time’s up");
   await wait("#clock-drill-feedback", "In the game:");
   await wait("#clock-drill-feedback", "Stockfish prefers");
 
-  // Open Compare lines from inside the drill dialog and close it
-  await click("#clock-drill-compare");
-  await get("#lesson-body").waitFor();
-  await click("#lesson-close");
-  await get("#lesson").waitFor({ state: "hidden" });
-
-  // Toggle between game move and best move if shown
-  if (await get("#clock-drill-toggle").isVisible()) {
-    await click("#clock-drill-toggle");
-    await wait("#clock-drill-toggle", "Show best move");
-  }
+  // The lines to compare are in the drill itself, without another window
+  await wait("#branch-lines", "In the game");
+  await click("#branch-lines section:last-child button:first-of-type");
+  await wait("#explore-at", "1 /");
+  assert(!await get("#explore").isVisible());
 
   // Test Try again (replay): restarts countdown and accepts a legal typed move
   await click("#clock-drill-retry");

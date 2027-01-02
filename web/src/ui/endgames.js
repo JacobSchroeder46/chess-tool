@@ -170,10 +170,6 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
   const reviewEl = $("endgame-review");
   const outcomeEl = $("endgame-outcome");
   const gameSummaryEl = $("endgame-game-summary");
-  const stepBar = $("endgame-step-controls");
-  const branchesEl = $("endgame-branches");
-  const stepWhyEl = $("endgame-step-why");
-  const stepMaterialEl = $("endgame-step-material");
   const saveFeedbackEl = $("endgame-save-feedback");
 
   levelSelect.replaceChildren(...LEVELS.map((v) => el("option", { value: v, textContent: levelLabel(v) })));
@@ -222,11 +218,11 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     }).join(" ");
   }
 
-  function offerAnalysis(path, free = false) {
+  function offerAnalysis(path, compare = null) {
     const { task, playerSide } = active;
     offerExplore(boardEl, {
       root: task.startFen, path, history: { fen: task.rootFen, ucis: task.prefixUcis },
-      flipped: playerSide === "black", chess960: task.chess960, free,
+      flipped: playerSide === "black", chess960: task.chess960, free: Boolean(compare), compare,
     });
   }
 
@@ -252,8 +248,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     playBar.hidden = active.reviewing;
     $("endgame-undo").disabled = active.thinking || !active.moves.some((_, i) => isOwnMoveIndex(i));
     $("endgame-finish").disabled = active.thinking;
-    $("endgame-reveal").disabled = active.thinking;
-    $("endgame-switch-live").disabled = active.thinking;
+    $("endgame-finish").textContent = active.moves.length ? "Finish & explain" : "Show answer";
     movesEl.textContent = formatPracticeMoves();
     movesEl.hidden = !active.moves.length || active.reviewing;
     pausedNote.hidden = !active.task.paused || active.reviewing;
@@ -303,7 +298,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
 
     if (d.over) {
       drawPlayBoard();
-      await finishReview({ stopped: false, fresh: false });
+      await finishReview(false);
       return;
     }
     d.legal = legalMoves(currentFen(), "chess", d.task.chess960);
@@ -321,54 +316,9 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     await requestEngineReply();
   }
 
-  function showReviewStep(branchIndex, stepIndex) {
-    if (!review) return;
-    const branch = review.data.branches[branchIndex];
-    if (!branch) {
-      offerAnalysis([], true);
-      drawBoard(boardEl, { fen: review.data.root, flipped: active.playerSide === "black", moves: [] });
-      stepBar.hidden = true;
-      return;
-    }
-    review.branch = branchIndex;
-    review.step = Math.max(0, Math.min(stepIndex, branch.steps.length));
-    const step = branch.steps[review.step - 1] ?? null;
-    offerAnalysis(branch.steps.slice(0, review.step), true);
-    drawBoard(boardEl, {
-      fen: step?.fen ?? review.data.root,
-      move: step ?? active.task.lastMove,
-      flipped: active.playerSide === "black",
-      moves: [],
-    });
-    stepBar.hidden = false;
-    $("endgame-step-at").textContent = `${review.step} / ${branch.steps.length}`;
-    $("endgame-step-start").disabled = $("endgame-step-prev").disabled = !step;
-    $("endgame-step-next").disabled = review.step === branch.steps.length;
-
-    for (const [i, sec] of [...branchesEl.children].entries()) {
-      sec.classList.toggle("active", i === branchIndex);
-      for (const [j, btn] of [...sec.querySelectorAll("button")].entries()) {
-        btn.setAttribute("aria-pressed", String(i === branchIndex && review.step === j + 1));
-      }
-    }
-
-    if (!step) {
-      stepWhyEl.textContent = "Starting position. Select any move or step forward to compare lines.";
-      stepMaterialEl.textContent = "";
-      return;
-    }
-    stepWhyEl.replaceChildren(
-      el("strong", { textContent: `${capital(step.color)} played ${step.san}` }),
-      ...step.tags.map((t) => el("p", { textContent: t.why })),
-    );
-    stepMaterialEl.textContent = step.material
-      ? `Material change since start · ${step.material > 0 ? "+" : ""}${step.material}`
-      : "Material balance unchanged from the starting board.";
-  }
-
   function renderReview(data) {
     const d = active;
-    review = { data, branch: 0, step: 0 };
+    review = { data };
     const { attempt } = data;
     if (attempt.status === "completed" && attempt.over) {
       const winner = attempt.over.winner;
@@ -399,29 +349,16 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     if (data.tablebaseCaveat) summaryLines.push(data.tablebaseCaveat);
     gameSummaryEl.textContent = summaryLines.join("\n");
 
-    branchesEl.replaceChildren(...data.branches.map((branch, i) => {
-      const moves = el("div", { className: "book-path" });
-      branch.steps.forEach((step, j) => {
-        const prefix = step.color === "white" ? `${step.number}.` : j === 0 ? `${step.number}…` : "";
-        const btn = el("button", { type: "button", textContent: `${prefix}${step.san}` });
-        btn.onclick = () => showReviewStep(i, j + 1);
-        moves.append(btn);
-      });
-      const meta = [branch.text, branch.note].filter(Boolean).join(" · ");
-      return el("section", {}, el("strong", { textContent: branch.name }), hint(meta), moves);
-    }));
-
-    $("endgame-check-sf").hidden = data.analyzed || data.fresh;
     $("endgame-analyze-game").hidden = data.analyzed;
     $("endgame-save-review").disabled = false;
     $("endgame-next").hidden = !session || session.index + 1 >= session.items.length;
     reviewEl.hidden = false;
 
-    if (data.branches.length) showReviewStep(0, Math.min(1, data.branches[0].steps.length));
-    else showReviewStep(-1, 0);
+    const first = data.branches[0]?.steps[0];
+    offerAnalysis(first ? [first] : [], data);
   }
 
-  async function finishReview({ stopped = false, fresh = false }) {
+  async function finishReview(stopped) {
     const d = active;
     if (!d) return;
     const mine = ++requestId;
@@ -435,7 +372,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     pausedNote.hidden = true;
     saveFeedbackEl.textContent = "";
     releaseEngine(); // releases sparring engine and resumes any paused queue
-    statusEl.textContent = fresh ? "Running Stockfish check on starting position…" : "Preparing explanation…";
+    statusEl.textContent = d.task.analyzed ? "Preparing explanation…" : "Checking with Stockfish…";
 
     let data;
     try {
@@ -449,7 +386,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
         drillUcis: d.moves.map((m) => m.uci),
         over: d.over,
         stopped,
-        fresh,
+        fresh: !d.task.analyzed,
       });
     } catch (error) {
       if (active === d && mine === requestId) statusEl.textContent = error.message;
@@ -667,17 +604,7 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     updatePlayControls();
   });
 
-  const switchOpposite = () => {
-    if (!active) return;
-    const nextSide = active.playerSide === "white" ? "black" : "white";
-    return loadCurrent({ point: active.task.point, side: nextSide });
-  };
-  $("endgame-switch-live").onclick = guard(switchOpposite);
-  $("endgame-switch-review").onclick = guard(switchOpposite);
-
-  $("endgame-finish").onclick = guard(() => finishReview({ stopped: active?.moves.length === 0, fresh: false }));
-  $("endgame-reveal").onclick = guard(() => finishReview({ stopped: true, fresh: false }));
-  $("endgame-check-sf").onclick = guard(() => finishReview({ stopped: review?.data.attempt.status === "unfinished", fresh: true }));
+  $("endgame-finish").onclick = guard(() => finishReview(active?.moves.length === 0));
   $("endgame-save-review").onclick = guard(saveToReview);
   $("endgame-retry").onclick = guard(() => loadCurrent({ point: active?.task.point, side: active?.playerSide }));
   $("endgame-open-game").onclick = guard(async () => {
@@ -701,17 +628,6 @@ export function setupEndgameDrill({ profile, openGame, analyzeGame, stopPlaying,
     }
     close();
   });
-
-  $("endgame-step-start").onclick = () => showReviewStep(review.branch, 0);
-  $("endgame-step-prev").onclick = () => showReviewStep(review.branch, review.step - 1);
-  $("endgame-step-next").onclick = () => showReviewStep(review.branch, review.step + 1);
-
-  dialog.onkeydown = (event) => {
-    if (!review || !["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
-    if (event.target?.closest?.("input, select, textarea")) return;
-    event.preventDefault();
-    showReviewStep(review.branch, event.key === "Home" ? 0 : review.step + (event.key === "ArrowLeft" ? -1 : 1));
-  };
 
   function close() {
     requestId++;

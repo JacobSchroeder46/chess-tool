@@ -270,16 +270,18 @@ export class Archive {
   async find(profile, params) {
     const filters = cleanFilters(params);
     const games = await this.games(profile);
-    if (!filters.position) return selectGames(games, filters);
+    const analyzed = filters.analyzed ? await this.analyzedDepths(profile) : null;
+    if (!filters.position) return selectGames(games, filters, undefined, undefined, analyzed);
     const hash = parsePosition(filters.position);
     const ids = await transact(this.db, ["positions"], "readonly",
       (tx) => done(tx.objectStore("positions").index("zobrist").getAllKeys(hash)));
-    return selectGames(games, filters, new Set(ids));
+    return selectGames(games, filters, new Set(ids), undefined, analyzed);
   }
 
   async search(profile, params, limit, offset) {
-    const found = await this.find(profile, params);
-    const games = found.slice(offset, offset + limit).map((game) => Object.fromEntries(LIST_COLUMNS.map((name) => [name, game[name]])));
+    const [found, depths] = await Promise.all([this.find(profile, params), this.analyzedDepths(profile)]);
+    const games = found.slice(offset, offset + limit).map((game) => ({
+      ...Object.fromEntries(LIST_COLUMNS.map((name) => [name, game[name]])), analyzed: depths.get(game.id) ?? null }));
     if (params.position) { // where in the game to look
       const hash = parsePosition(params.position);
       await transact(this.db, ["positions"], "readonly", (tx) => Promise.all(games.map(async (game) => {
@@ -425,8 +427,8 @@ export class Archive {
   }
 
   /**
-   * game id -> {lead, king, turn}: leads and comebacks, castling and moves around the king,
-   * and where a lost game was lost.
+   * game id -> {lead, king, turn, slips, resigned}: leads and comebacks, castling and moves
+   * around the king, where a lost game was lost, possible mis-taps, and resigning.
    */
   course(profile) {
     return this.compute("course", profile, (game) => Boolean(game.color && game.index_version && !game.skipped), summarizeCourse);

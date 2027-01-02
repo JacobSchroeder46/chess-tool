@@ -133,7 +133,7 @@ describe("personal puzzle training", () => {
     expect(lesson.branches.map((b) => b.good)).toEqual([true, false, false, true]);
     expect(lesson.branches[0].steps.at(-1)).toMatchObject({ san: "exd5", material: 1, tags: [{ name: "Capture" }] });
     expect(lesson.branches[1].steps[1].san).toBe("d5");
-    expect(lesson.branches[3]).toMatchObject({ name: "Saved solution", depth: 18 });
+    expect(lesson.branches[3]).toMatchObject({ name: "Best before", depth: 18 });
     expect((await selection()).progress.attempts).toBe(0);
   });
 });
@@ -141,7 +141,7 @@ describe("personal puzzle training", () => {
 describe("paged puzzle selection", () => {
   test("coverage, occurrences, repeated positions, due and profile totals have distinct denominators", async () => {
     const { core, selection } = await library(8, { pairs: true, quiet: 4, missing: 50, excluded: 2 });
-    expect(await core("analysisCoverage", "tester", {})).toEqual({ games: 60, analyzed: 8, waiting: 50, max: 500 });
+    expect(await core("analysisCoverage", "tester", {})).toEqual({ games: 60, analyzed: 8, waiting: 50, shallower: 0, max: 500 });
     const { order, occurrences } = await selection();
     expect([occurrences, order.length]).toEqual([4, 2]);
     const solved = await core("checkPuzzle", "tester", { gameId: order[0].game_id, ply: 3, guess: "d2d4", timeTaken: 900 });

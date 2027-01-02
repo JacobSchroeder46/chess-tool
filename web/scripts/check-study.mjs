@@ -87,6 +87,8 @@ try {
   assert(await get("#eval-bar").isVisible());
   await click("#prev");
   await click("#next");
+  await click("#study-save"); // stays in the game, and only the second press leaves it
+  await wait("#study-save", "Saved · Open");
   await click("#study-save");
   await wait("#review-position", "d4 Nf6");
   await get("#study-form [name=title]").fill("Check my development");
@@ -134,14 +136,13 @@ try {
   await get("#blind-form input").fill("c4");
   await click("#blind-form .primary");
   await wait("#blind-feedback", "Best reply");
-  await get("#blind-board [data-square=b8]").dragTo(get("#blind-board [data-square=c6]"));
+  await get("#explore-board [data-square=b8]").dragTo(get("#explore-board [data-square=c6]"));
   await wait("#explore-at", "2 / 2");
   await get("#explore-lines .pv-row").first().waitFor();
   await click("#explore-save-plan");
   assert.equal(await get("#plan-side").inputValue(), "white");
   await wait("#plan-preview", "c4");
   await click("#save-plan-close");
-  await click("#explore-close");
   await click("#blind-continue");
   await wait("#blind-feedback", "follow-up");
   await click("#blind-reveal");

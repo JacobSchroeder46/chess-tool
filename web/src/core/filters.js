@@ -58,7 +58,7 @@ const FIELDS = {
   rating_diff_min: number(-5000, 5000), rating_diff_max: number(-5000, 5000),
   moves_min: number(0, 1000), moves_max: number(0, 1000), termination: oneOf(...Object.keys(TERMINATIONS)),
   endgame: oneOf("K+P", "R+P", "opposite_colored_bishops", "tablebase_le_7"), pieces_max: number(2, 32),
-  source: oneOf("chesscom", "lichess"), opponent: text(100),
+  source: oneOf("chesscom", "lichess"), opponent: text(100), analyzed: oneOf("yes", "no"),
 };
 
 /** Keep the known filters that are set, as typed values. Throws on a bad one. */
@@ -111,9 +111,9 @@ export function ratings(game) {
 /**
  * Build a function that says whether a game matches cleaned filters. last_games
  * needs the whole list, see selectGames. `withPosition` holds the ids of the
- * games that reach the position in the filter.
+ * games that reach the position in the filter, and `analyzed` has those with an analysis.
  */
-export function matcher(filters, withPosition, now = new Date()) {
+export function matcher(filters, withPosition, now = new Date(), analyzed = null) {
   const f = filters;
   const tests = [];
   const range = (min, max, value) => {
@@ -134,6 +134,7 @@ export function matcher(filters, withPosition, now = new Date()) {
   if (f.tag) tests.push((game) => game.tags.some((tag) => tag.toLowerCase() === f.tag.toLowerCase()));
   if (f.scramble) tests.push((game) => game.low_clock_moves >= SCRAMBLE_MOVES && game.result === "win");
   if (f.position) tests.push((game) => withPosition.has(game.id));
+  if (f.analyzed) tests.push((game) => analyzed.has(game.id) === (f.analyzed === "yes"));
   if (f.last_period) range(periodStart(f.last_period, now), undefined, (game) => game.sort_time);
   if (f.start_date) range(localMidnight(f.start_date), undefined, (game) => game.sort_time);
   if (f.end_date) {
@@ -159,7 +160,7 @@ export function matcher(filters, withPosition, now = new Date()) {
 export const newestFirst = (a, b) => b.sort_time - a.sort_time || b.id - a.id;
 
 /** The matching games, newest first. */
-export function selectGames(games, filters, withPosition, now) {
-  const found = games.filter(matcher(filters, withPosition, now)).sort(newestFirst);
+export function selectGames(games, filters, withPosition, now, analyzed) {
+  const found = games.filter(matcher(filters, withPosition, now, analyzed)).sort(newestFirst);
   return filters.last_games ? found.slice(0, filters.last_games) : found;
 }

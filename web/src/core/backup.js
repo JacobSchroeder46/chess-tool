@@ -193,7 +193,7 @@ export async function importUserData(archive, profile, data) {
         continue;
       }
       store.put({ ...row, profile });
-      if (row.kind === "seen") continue;
+      if (row.kind === "seen" || row.kind === "slip") continue;
       const field = row.kind === "set" ? "sets" : "labels";
       counts[field] = (counts[field] ?? 0) + 1;
     }

@@ -118,8 +118,12 @@ try {
   await tap("#daily-form button.primary");
   await wait("#daily-feedback", "Correct");
   await tap("#daily-prepare");
-  await get("#tree-build").waitFor();
-  await wait("#tree-path", "Nc6");
+  // The move is saved with the way to it, without leaving the exercise.
+  await wait("#plan-preview", "Bb5");
+  await tap("#plan-single");
+  await wait("#explore-plan-result", "Saved 1 White move");
+  assert(await get("#daily-dialog").isVisible());
+  await tap("#daily-close");
 
   // One size of button, one menu, and no sideways scrolling in any view or theme.
   for (const colorScheme of ["light", "dark"]) {

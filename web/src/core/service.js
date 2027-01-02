@@ -11,7 +11,10 @@ import { habitsReport } from "./habits.js";
 import { structureReport } from "./structures.js";
 import { courseReport } from "./game-course.js";
 import { adjustedOpenings } from "./adjusted.js";
-import { checkUsername, importPgn, syncChesscom, syncLichess } from "./imports.js";
+import { checkUsername, importLichessGame, importPgn, syncChesscom, syncLichess } from "./imports.js";
+import { findLinked } from "./links.js";
+import { latestGame, lookBack } from "./look-back.js";
+import { slipMarks } from "./slips.js";
 import { AnalysisQueue, canAnalyze, DEFAULT_DEPTH, Imports, SECONDS_PER_POSITION } from "./jobs.js";
 import { legalMoves } from "./legal.js";
 import { LiveAnalysis } from "./live.js";
@@ -23,8 +26,8 @@ import { repertoireHealth } from "./repertoire-health.js";
 import { editRepertoire, gamePlans, laterDecisions, planMatcher, repertoireList, repertoireReport } from "./repertoire.js";
 import { Practice } from "./practice.js";
 import { trends } from "./trends.js";
-import { editTraining, markSeen, trainingData } from "./training.js";
-import { dailyPlan, skillReport } from "./daily.js";
+import { editTraining, markSeen, markSlip, trainingData } from "./training.js";
+import { dailyPlan, reviewsDue, skillReport } from "./daily.js";
 import { surprises } from "./surprises.js";
 import { practiceProgress } from "./practice-progress.js";
 import { weeklyReport } from "./weekly.js";
@@ -41,12 +44,12 @@ const checkDepth = (depth) => checkNumber(depth, 6, 30, "The depth");
 
 /**
  * db: from openDatabase. createEngine: makes a Stockfish worker. exclusively and
- * onChange: see Imports and Archive. network: fetch and sleep, replaced in tests.
+ * onChange: see Imports and Archive. engines: how many games are analyzed at once. network: fetch and sleep, replaced in tests.
  */
-export function createService({ db, createEngine, exclusively, onChange, network = {} }) {
+export function createService({ db, createEngine, exclusively, onChange, network = {}, engines = 1 }) {
   const archive = new Archive(db, onChange);
   const imports = new Imports(archive, exclusively);
-  const analyses = new AnalysisQueue(archive, createEngine);
+  const analyses = new AnalysisQueue(archive, createEngine, engines);
   const practice = new Practice(createEngine, analyses);
   const live = new LiveAnalysis(createEngine);
   // Independent from a drill's own opponent, grading and the game viewer.
@@ -90,6 +93,14 @@ export function createService({ db, createEngine, exclusively, onChange, network
         return imports.start(profile, "PGN file",
           async (log) => importPgn(archive, profile, name, await file.text(), { log }));
       },
+      /** The id of a linked game that is here already, or null. link: from readLink. */
+      findGame: async (profile, link) => findLinked(await archive.games(profile), link)?.id ?? null,
+      // Chess.com has no way to ask for one game: there, the page syncs instead.
+      importLink: async (profile, { id }) => {
+        const { username, lichess_username } = await archive.get("profiles", profile);
+        const names = [...new Map([lichess_username, username].filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
+        return imports.start(profile, "Lichess", (log) => importLichessGame(archive, profile, names, id, { ...network, log }));
+      },
       syncStatus: (profile) => imports.status(profile),
       // Only sites that have worked before: a profile's name can belong to someone else on another one.
       syncSources: async (profile) => ({
@@ -132,10 +143,10 @@ export function createService({ db, createEngine, exclusively, onChange, network
       gamesPgn: (profile, params) => archive.exportPgn(profile, params),
       game: (profile, id) => archive.getGame(profile, id),
       studyGame: async (profile, id) => {
-        const [game, studies] = await Promise.all([archive.getGame(profile, id), studyList(archive, profile, id)]);
+        const [game, studies, marks] = await Promise.all([archive.getGame(profile, id), studyList(archive, profile, id), slipMarks(archive, profile)]);
         const rows = await repertoireList(archive, profile, game.color);
         const decisions = [...planMatcher(rows)(game, game.index)];
-        return { ...game, decisions, studies: studies.filter((s) => s.revision === game.revision) };
+        return { ...game, decisions, slips: [...marks], studies: studies.filter((s) => s.revision === game.revision) };
       },
       reviewInbox: (profile, filters) => reviewInbox(archive, profile, filters),
       saveStudy: (profile, id, study) => storeStudy(archive, profile, id, study),
@@ -189,6 +200,10 @@ export function createService({ db, createEngine, exclusively, onChange, network
       puzzleSelection: (profile, params, status, theme, options) => puzzleSelection(archive, profile, params, status, theme, options),
       editTraining: (profile, change) => editTraining(archive, profile, change),
       markSeen: (profile, key) => markSeen(archive, profile, key),
+      markSlip: (profile, key, slip) => markSlip(archive, profile, key, slip),
+      lookBack: (profile, id) => lookBack(archive, profile, id),
+      latestGame: (profile) => latestGame(archive, profile),
+      reviewsDue: (profile) => reviewsDue(archive, profile),
       skillReport: (profile) => skillReport(archive, profile),
       weeklyReport: (profile, days, offset) => weeklyReport(archive, profile, days, offset),
       dailyPlan: async (profile, goal) => {
@@ -277,11 +292,12 @@ export function createService({ db, createEngine, exclusively, onChange, network
       practiceStop: () => practice.stop(),
 
       analysisStatus,
-      /** How many matching games are analyzed, and how many of the others can be. */
-      analysisCoverage: async (profile, params) => {
+      /** How many matching games are analyzed, how many of the others can be, and how many less deep than this. */
+      analysisCoverage: async (profile, params, depth = 0) => {
         const [games, depths] = await Promise.all([archive.find(profile, params), archive.analyzedDepths(profile)]);
         const missing = games.filter((game) => !depths.has(game.id));
-        return { games: games.length, analyzed: games.length - missing.length, waiting: missing.filter(canAnalyze).length, max: MAX_BATCH };
+        return { games: games.length, analyzed: games.length - missing.length, waiting: missing.filter(canAnalyze).length,
+          shallower: games.filter((game) => depths.get(game.id) < depth && canAnalyze(game)).length, max: MAX_BATCH };
       },
       /** Queue a game, unless it has an analysis of at least this depth. */
       analyze: async (profile, id, depth) => {
@@ -291,10 +307,22 @@ export function createService({ db, createEngine, exclusively, onChange, network
         return { ...status, job: analyses.add(profile, id, depth) };
       },
       batchStatus,
-      analyzeBatch: async (profile, params, maxGames, depth, onlyNew = false) => {
+      /** The deepest analysis of each of these games or null, for the marks in the list. */
+      analyzedGames: async (profile, ids) => {
+        const depths = await archive.analyzedDepths(profile);
+        return ids.map((id) => depths.get(id) ?? null);
+      },
+      /** Games analyzed at once: a number, or null for what suits this device. */
+      setEngines: (wanted) => {
+        analyses.engines = Math.max(1, Math.min(wanted || engines, 8));
+        analyses.start();
+      },
+      /** which: see AnalysisQueue.addBatch. */
+      analyzeBatch: async (profile, params, maxGames, depth, which = "all") => {
+        if (!["new", "deeper", "all"].includes(which)) throw new Error("Choose which games to analyze.");
         maxGames = checkNumber(maxGames, 1, MAX_BATCH, "The number of games");
         depth = checkDepth(depth);
-        await analyses.addBatch(profile, await archive.find(profile, params), depth, maxGames, onlyNew);
+        await analyses.addBatch(profile, await archive.find(profile, params), depth, maxGames, which);
         return batchStatus(profile);
       },
       cancelAnalysis: (profile) => {

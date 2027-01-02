@@ -10,6 +10,7 @@ import { USERNAME, readLichessGame, readPgnGame } from "./records.js";
 
 const CHESSCOM = "https://api.chess.com/pub/player";
 const LICHESS = "https://lichess.org/api/games/user";
+const LICHESS_GAME = "https://lichess.org/game/export";
 const RECHECK_LATEST = 2; // newest months, which are asked for on every sync
 const MONTH_END_GRACE_MS = 2 * 86_400_000; // allows for time zones and API caching
 const MAX_RETRIES = 5;
@@ -212,6 +213,30 @@ export async function syncLichess(archive, profile, username, { fetch = globalTh
   await flush();
   log(`Received ${received} games in total: ${counts.new} new, ${counts.already_here} already here, ${counts.skipped} skipped`);
   return { counts, complete };
+}
+
+/** One game by its id. names: what the player may be called on Lichess. */
+export async function importLichessGame(archive, profile, names, id, { fetch = globalThis.fetch, log }) {
+  log("Asking Lichess for the game");
+  const params = new URLSearchParams({ clocks: true, evals: false, opening: true, pgnInJson: true });
+  let response;
+  try {
+    response = await fetch(`${LICHESS_GAME}/${id}?${params}`, { headers: { Accept: "application/json" } });
+  } catch {
+    throw new ImportProblem("Lichess can't be reached. Are you online?");
+  }
+  if (response.status === 404) throw new ImportProblem("Lichess has no game with this link.");
+  if (!response.ok) throw new ImportProblem(`Lichess answered with error ${response.status}. Try again later.`);
+  const record = parseLine(await response.text());
+  if (typeof record?.pgn !== "string") throw new ImportProblem("Lichess sent something unexpected.");
+  const found = names.map((name) => readLichessGame(record.pgn.trim(), name, record));
+  const game = found.find((item) => item.game)?.game;
+  if (!game) {
+    const other = found.find(({ skipped }) => !skipped.includes("one of the players"))?.skipped;
+    throw new ImportProblem(other === "unfinished" ? "This game isn't finished yet. Open it again when it is."
+      : other ? `This game can't be added: ${other}.` : `${names.join(" or ")} didn't play this game. Open the profile of the player first.`);
+  }
+  return { counts: { skipped: 0, ...await archive.storeGames(profile, [game], addClocks) }, complete: true };
 }
 
 // --- PGN files -------------------------------------------------------------

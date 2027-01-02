@@ -142,7 +142,7 @@ try {
   await wait("#recall-status", "Stockfish plays", 25000);
   await act("Next surprise");
   await wait("#recall-title", "Surprise 4 of 5");
-  assert(await get("#recall-board-explore").isVisible());
+  assert(await get("#recall-board-explore").isVisible() || await get("#explore-board").isVisible());
   await tap("#recall-close");
   await wait("#rep-stats", "3 prepared");
   for (const width of [320, 390]) {

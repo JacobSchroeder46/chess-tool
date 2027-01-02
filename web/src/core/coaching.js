@@ -209,10 +209,10 @@ function focusPoints(phases, endgames) {
  */
 export async function puzzleSelection(archive, profile, params, status = "all", theme = "", { set = "", level = "" } = {}) {
   if (!LISTS.includes(status)) throw new Error(`The list should be one of ${LISTS.join(", ")}`);
-  const [chosen, summaries, attempts, { sets, labels }] = await Promise.all(
+  const [chosen, summaries, attempts, { sets, labels, slips }] = await Promise.all(
     [archive.find(profile, params), archive.summaries(profile), history.loadAttempts(archive, profile), trainingData(archive, profile)]);
   const states = history.puzzleStates(attempts);
-  const mistakes = chosen.flatMap((game) => (summaries.get(game.id)?.puzzles ?? []).map((puzzle) => ({ ...puzzle, game })));
+  const mistakes = chosen.flatMap((game) => (summaries.get(game.id)?.puzzles ?? []).filter((puzzle) => !slips.has(puzzle.position)).map((puzzle) => ({ ...puzzle, game })));
   const newest = mistakes.reduce((latest, { game }) => Math.max(latest, game.sort_time), 0);
   for (const item of mistakes) {
     const swing = Math.max(item.win_drop, item.missed === "missed_mate" ? MISSED_MATE_WEIGHT : 0);

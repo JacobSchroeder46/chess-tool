@@ -203,12 +203,26 @@ repetition, trends, and backups. Only here:
   or reveal makes a puzzle Hard, one solve makes it Medium and two consecutive
   solves make it Easy. After solving or revealing, edit your themes or level
   under **Sets, themes and difficulty**. Clear overrides to use automatic labels.
-- **Compare lines** steps through the saved best move, the game move and a
-  different first try. Arrow keys step and Home rewinds. Explanations and
-  material changes follow the board. Scores refer to the initial decision
-  from White’s point of view. **Recheck with Stockfish** compares alternatives
-  with the same tolerance as puzzle grading. Each search has a time limit.
-  Rechecking leaves the original analysis, attempts and schedule intact.
+- **Compare lines**, under an answered puzzle, shows the best move, the game move
+  and a different first try next to one board. See the next section.
+
+## One board per exercise
+
+Every drill has a single board (`src/ui/explore.js`). Once an exercise is
+answered, that board takes any move, and below it are the lines to compare and
+Stockfish's live lines. Nothing opens on top of it, and **Next** stays in place.
+Tap a move in a line to show it, or move a piece to leave the line. Arrow keys
+step and Home or **Reset** goes back to the start of the exercise. Scores of the
+lines are for the decision itself, from White's point of view. **Check deeper**
+searches each of them again with the same tolerance as puzzle grading, and
+leaves the saved analysis, attempts and schedule intact.
+
+Before the answer, **Explore** swaps the board in the same place and **Back to
+exercise**, Escape or the back gesture returns. Seeing lines early makes the
+attempt practice only, as before. A board on the page itself, such as a game or
+an opening, opens the same explorer in a dialog, because there is no exercise
+around it. When you add a drill, give its dialog the class `drill` and call
+`offerExplore` with `free` after the answer. Don't open a dialog from a dialog.
 
 ## Finding your way around
 
@@ -231,12 +245,46 @@ The browser's back button or gesture closes what covers the page: first a
 dialog, then practice, then the game. A game opened from a report leads back to
 that report as it was left. `src/ui/back.js` keeps one history entry for each.
 
-Opening the site, or returning to it after half an hour, also gets new games.
+Opening the site, or returning to it after three minutes, also gets new games.
 It only asks sites that have worked for the profile before. The switch is under
 **Add games**. When new games arrive, one tap analyzes them, newest first and at
 most 20 at a time. **Analyze new games right away** does it without asking. The
 screen stays on while a batch runs, where the browser allows it, because a phone
 that locks stops the engine. On phones, tables with more than four columns become cards.
+
+### Coming from Chess.com or Lichess
+
+The newest game of the last week has a card above the list until it is opened.
+One button opens it and starts its analysis. What a review of one game can't
+know is said there and under the game: whether a mistake also happened in other
+analyzed games, and whether the game was lost in the same part as at least three
+of up to 20 other latest analyzed losses (`src/core/look-back.js`).
+
+A link to one game works too, and its analysis also starts by itself:
+
+- On Android, the installed app is in the **Share** menu of other apps.
+- **Add games** → **Paste and open** takes a copied link.
+- On a computer, Help has a bookmark to drag to the bookmarks bar.
+- The installed app's icon has shortcuts to the latest game and to Train.
+
+All of these open the site with the link in its address. The page removes it at
+once, and the service worker asks the server for the page without it. A game that
+isn't here yet is requested from Lichess by its id only. Chess.com can't be asked
+for one game, so the site syncs and looks again. It may take Chess.com some
+minutes to list a new game.
+
+The number on **Train** is how many reviews are due. An installed app can show
+it on its icon on Windows, macOS, and on iPhone once notifications are allowed
+(Help has the switch; the app never sends any). Chrome on Android can't.
+
+### Which games are analyzed
+
+Analyzed games have a mark in the list and a filter. **Analyze games** says how
+many there are and what Start would take. **Not analyzed yet** never repeats a
+game, whatever the depth. **Analyzed, but less deep** is for going back to games
+at a higher depth. Several games are analyzed at once, each with its own engine:
+half the processor, at most four, or two on phones. **At once** changes that. If
+the device has no room for another engine, those that run do all the work.
 
 Every button, menu and field takes its height from `--control` in
 `src/ui/style.css`. Don't give a feature its own button size.
@@ -269,7 +317,8 @@ new ones, and within each the boards your games reach most. **Opening repair**
 covers what is not saved yet. When the first costly move of two or more
 analyzed standard games came on the same board, and the repertoire has no
 answer there, that board joins the plan. It shows the moves that led to it, not
-what was played. **Save an answer** then opens the builder on that board.
+what was played. **Save this move** then adds it to the repertoire, with the way
+to it, without leaving the exercise.
 After an answer, opening recall adds what the move does on the board, such as
 what it attacks, covers or opens (`src/core/ideas.js`), and shows your plan.
 Repairs are kept as puzzle attempts, so they return on the puzzle schedule and
@@ -358,7 +407,7 @@ choose **Retry** / **Clock-pressure drill** to answer against a countdown
 (defaulting to the time control or remaining clock, with an adjustable timer).
 The played move and engine suggestions stay hidden until you answer, reveal
 or run out of time. Afterward, the drill shows the played move, Stockfish's
-alternative and continuation, and **Compare lines**. Timed practice is kept
+alternative and continuation, and the lines to compare. Timed practice is kept
 separate from first-try puzzle and opening recall scores, while recording
 exposure so the board is not later picked as an unseen delayed test.
 
@@ -433,12 +482,11 @@ opponent moves first, Stockfish opens automatically. Repetition history and
 halfmove counters from the original game are preserved.
 
 The original result, played move and engine lines stay hidden until checkmate,
-draw, **Finish & explain**, or **Reveal**. Afterward, the dialog distinguishes
+draw, or **Finish & explain** (**Show answer** before the first move). Afterward, the dialog distinguishes
 a completed win or draw from a Stockfish estimate at a practice cutoff or an
 unfinished stop, and lets you step through Stockfish's line, what happened in
-the game, and your practice moves. On unanalyzed games, use **Check with
-Stockfish** for a live continuation or **Analyze game** to queue full-game
-analysis. Use **Save for review** to keep the position and practice attempt
+the game, and your practice moves. On unanalyzed games Stockfish checks the
+starting board by itself. **Analyze game** queues full-game analysis. Use **Save for review** to keep the position and practice attempt
 under Train, or **Open game** to jump back to the exact ply. Seven-piece
 classification uses piece count only and does not prove an exact tablebase
 result. Endgame practice stays separate from first-try puzzle and opening
@@ -461,6 +509,21 @@ at your most costly move on the way down to 25%. A single move gave it away if
 it cost at least 15 points. Losses without such a move are listed as lost on the
 clock or as ended while still in the game. Each group opens on its positions, to
 practice without a score, to open in the game or to play on.
+
+## Resigned too early, and slips of the finger
+
+**Resigned too early?** counts the analyzed losses by resignation in which the
+last position still had more than a 25% winning chance, and those at 40% or
+more. **Play on** continues from there against Stockfish. Chances assume good
+moves, and Lichess reports games that were left as resigned.
+
+**Slips of the finger** lists blunders with the right piece that landed one
+square from the best one. King and pawn moves are left out, because their
+squares are always next to each other. Nobody else can tell a slip from a
+misjudgment, so you decide, here or under the game. A slip leaves puzzles,
+training and the habits above, and has its own group in Where your losses start.
+Centipawn loss still counts it. Decisions are in both backup formats and can be
+undone (`src/core/slips.js`).
 
 ## Openings for the ratings
 
@@ -596,6 +659,7 @@ games and the bundled Stockfish engine. Playwright is only needed for this check
     node scripts/check-sessions.mjs
     node scripts/check-course.mjs
     node scripts/check-moments.mjs
+    node scripts/check-sharing.mjs
     node scripts/check-clock.mjs
     node scripts/check-endgames.mjs
     node scripts/check-structures.mjs
@@ -609,7 +673,8 @@ the web project's npm dependencies weekly. Review changes and run the tests
 before merging dependency updates.
 
 The deviation check covers before and after dates, game flags, recall,
-and saving from a game or Explore. It supports `--webkit` and `--live`.
+and saving from a game or Explore. Like `check-sharing.mjs` (links, analyzed
+games, slips, resignations, reviews due, one board per exercise), it supports `--webkit` and `--live`.
 The depth check covers exclusions, plan dates, example filters and opening
 the exact decision on narrow screens. It supports `--webkit` and `--live`.
 The mobile openings check covers the suggestion under the board, training
@@ -670,6 +735,8 @@ export a backup before and import it after.
 | `src/core/game-course.js` | Leads, comebacks, castling and costly moves around the king. |
 | `src/core/adjusted.js` | Opening scores against what the ratings predict. |
 | `src/core/moments.js`, `turning.js` | The moments that mattered in a game, and where losses start. |
+| `src/core/slips.js`, `look-back.js`, `links.js` | Possible mis-taps, mistakes that are a habit, and links to games. |
+| `src/ui/explore.js`, `due.js` | Comparing and exploring on the exercise's own board, and the number of reviews due. |
 | `src/core/reminder.js` | When a backup is due. |
 | `src/sw.js`, `src/ui/install.js` | The copy for use without a connection, and installing the site. |
 | `src/core/structures.js` | Named pawn-structure classification and cross-opening matrix. |

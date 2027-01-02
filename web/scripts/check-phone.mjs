@@ -50,12 +50,12 @@ try {
   await tap("#start-chesscom");
   await wait("#count", "24 games");
 
-  // New games arrive by themselves on a later visit, at most every half hour, and quietly.
+  // New games arrive by themselves on a later visit, at most every three minutes, and quietly.
   count = 26;
   const before = asked;
   await page.reload();
   await get("#games tr[data-id]").first().waitFor();
-  const later = () => page.evaluate(() => localStorage.setItem("auto-sync-at:tester", String(Date.now() - 31 * 60_000)));
+  const later = () => page.evaluate(() => localStorage.setItem("auto-sync-at:tester", String(Date.now() - 4 * 60_000)));
   await wait("#count", "26 games");
   await wait("#sync-state", "2 new games");
   assert(await get("#sync-panel").isHidden());
@@ -64,7 +64,7 @@ try {
   await page.reload();
   await wait("#count", "26 games");
   await page.waitForTimeout(400);
-  assert.equal(asked, settled, "it asked again within half an hour");
+  assert.equal(asked, settled, "it asked again within three minutes");
   broken = true;
   await later();
   await page.reload();

@@ -71,6 +71,8 @@ try {
   await wait("#game-moments", "9 of your 11 moves were fine.");
   await wait(".moment-list button", "From even to worse");
   await wait(".moment-list button:has-text('9. h3')", "The game turned here");
+  // What only the other games can tell: a mistake, or a way of losing, that keeps coming back.
+  await wait("#game-moments .habit", /Also went wrong in \d+ other games?|like \d+ of your \d+ other latest/);
   await get("#game-moments").scrollIntoViewIfNeeded();
   await shot("game");
   await fits("moments");
@@ -149,7 +151,7 @@ try {
 
   // New games arrive on a later visit, and one tap starts their analysis.
   count = 26;
-  await store({ "auto-sync-at:tester": String(Date.now() - 31 * 60_000) });
+  await store({ "auto-sync-at:tester": String(Date.now() - 4 * 60_000) });
   await page.reload();
   await wait("#sync-state", "2 new games");
   await wait("#sync-analyze", "Analyze all 2");
