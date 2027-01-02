@@ -2,6 +2,7 @@
 // Python version; core() takes the place of its requests to the server.
 
 import { SOURCE_REPO_URL } from "../config.js";
+import { covers, setupBack } from "./back.js";
 import { drawBoard, enableDragging } from "./board.js";
 import { closeExplore, offerExplore } from "./explore.js";
 import { core, started } from "./core.js";
@@ -106,13 +107,13 @@ async function openProfile(key) {
   resetPuzzles();
   renderSync(null);
   await Promise.all([loadFacets(), loadSavedFilters(), loadView()]);
-  pollSync(key);
+  pollSync(key).then(autoSync).catch(console.error);
   pollBatch(key);
 }
 
 // --- Sync ------------------------------------------------------------------
 
-function renderSync(job) {
+function renderSync(job, quiet = false) {
   const busy = job && (job.state === "running" || job.state === "indexing");
   for (const button of [$("sync"), ...$("import-panel").querySelectorAll("button"), ...$("start-card").querySelectorAll("button")]) button.disabled = Boolean(busy);
   const status = $("sync-state");
@@ -130,6 +131,13 @@ function renderSync(job) {
     incomplete: `${job.source}: INCOMPLETE${found}. Some games are missing; sync again to continue.`,
     failed: `${job.source}: failed. ${job.error || "See the log."}`,
   }[job.state];
+  if (quiet) { // nobody asked for this one, so it only says what is useful
+    const added = job.index?.new ?? 0;
+    status.dataset.state = added ? "done" : "";
+    status.textContent = busy ? "Checking for new games…" : job.state !== "done" && !added ? "Couldn’t check for new games."
+      : added ? `${added} new ${added === 1 ? "game" : "games"}` : "";
+    return;
+  }
   const log = $("sync-log");
   const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
   log.textContent = job.lines.join("\n");
@@ -139,7 +147,7 @@ function renderSync(job) {
 }
 
 let syncPoll = 0;
-async function pollSync(key, refresh = false) {
+async function pollSync(key, refresh = false, quiet = false) {
   const mine = ++syncPoll;  // a newer poll replaces this one
   while (mine === syncPoll && key === profile) {
     let job;
@@ -150,8 +158,10 @@ async function pollSync(key, refresh = false) {
       return;
     }
     if (mine !== syncPoll) return;
-    renderSync(job);
+    renderSync(job, quiet);
     if (job.state !== "running" && job.state !== "indexing") {
+      // Leave an open report alone: it is up to date the next time it is opened.
+      if (quiet) { if (job.index?.new || job.index?.changed) await Promise.all([loadFacets(), loadGames()]).catch(showError); return job; }
       if (refresh) await Promise.all([loadFacets(), loadView()]).catch(showError);
       return;
     }
@@ -166,6 +176,24 @@ async function startSync(method, ...args) {
   // Very short syncs may be over before the first poll, so always refresh.
   await pollSync(key, true);
 }
+
+const AUTO_EVERY = 30 * 60_000;
+/** Get new games from the sites this profile has used before, at most every half hour. */
+async function autoSync() {
+  const key = profile, stamp = `auto-sync-at:${key}`;
+  if (!key || localStorage.getItem("auto-sync") === "off" || document.hidden || !navigator.onLine) return;
+  if (Math.abs(Date.now() - Number(localStorage.getItem(stamp) ?? 0)) < AUTO_EVERY || $("sync").disabled) return;
+  const { chesscom, lichess } = await core("syncSources", key);
+  for (const call of [chesscom && ["syncChesscom"], lichess && ["syncLichess", lichess]].filter(Boolean)) {
+    if (key !== profile || $("sync").disabled) return;
+    localStorage.setItem(stamp, Date.now());
+    try {
+      renderSync(await core(call[0], key, ...call.slice(1)), true);
+    } catch { return; } // another import is already running
+    await pollSync(key, false, true);
+  }
+}
+document.addEventListener("visibilitychange", () => autoSync().catch(console.error));
 
 // --- Filters and list ------------------------------------------------------
 
@@ -355,6 +383,7 @@ function gameRow(g) {
   row.dataset.id = g.id;
   row.classList.toggle("selected", game?.id === g.id);
   row.addEventListener("click", guard(async () => {
+    if (game?.id !== g.id) origin = null;
     await openGame(g.id, g.match_ply);
     if (oneColumn.matches && view === "games" && game?.id === g.id) scrollToGame();
   }));
@@ -365,11 +394,34 @@ function gameRow(g) {
 const oneColumn = matchMedia("(max-width: 1100px)");
 const scrollToGame = () => $(oneColumn.matches && view === "games" ? "game-bar" : "board").scrollIntoView({ block: "start" });
 
-async function backToList() {
-  if (!leaveGame()) return;
+// The game then covers the page, so the back gesture leads out of it.
+let uncover = null;
+function gameScreen() {
+  const shown = Boolean(oneColumn.matches && view === "games" && game);
+  if (shown && !uncover) uncover = covers(backFromGame);
+  else if (!shown && uncover) { uncover(); uncover = null; }
+  if (shown) $("back-games").textContent = `← ${ABOUT[origin?.view ?? "games"][0]}`;
+}
+oneColumn.addEventListener("change", gameScreen);
+
+async function backFromGame() {
+  if (practice()) { $("practice-exit").click(); return false; }
+  return backToList();
+}
+
+/** Close the game and go back to where it was opened. False if the player would rather stay. */
+async function backToList(from = origin) {
+  if (!leaveGame()) return false;
   const id = game?.id;
   await study.flush();
   closeGame();
+  if (from && from.view !== "games") {
+    showView(from.view);
+    // The reports are still there as they were left. These others show what the game may have changed.
+    if (["openings", "review", "puzzles"].includes(from.view)) await views[from.view]();
+    scrollTo(0, from.scroll);
+    return;
+  }
   [...$("games").rows].find((row) => Number(row.dataset.id) === id)?.scrollIntoView({ block: "center" });
 }
 
@@ -386,6 +438,7 @@ function closeGame() {
   stopPlaying();
   $("game").hidden = true;
   $("no-game").hidden = false;
+  gameScreen();
 }
 
 const leaveGame = () => !annotationsDirty || confirm("Discard the unsaved notes on this game?");
@@ -454,6 +507,7 @@ function showOnBoard(data) {
   $("game").classList.remove("practice");
   $("show-book").disabled = game.variant !== "chess" || game.chess960 || !game.fens.length;
   if ($("show-book").disabled || game.puzzle) selectPanel("moves");
+  gameScreen();
 }
 
 const MARKS = { inaccuracy: "?!", mistake: "?", blunder: "??", missed_mate: "✕", missed_win: "✕" };
@@ -911,7 +965,9 @@ function describeView() {
 }
 
 let view = "games";
+let origin = null; // the view a game was opened from, and how far down it was
 function showView(name) {
+  if (name !== view) origin = name === "games" ? { view, scroll: scrollY } : null;
   if (name === "games" && view !== name) refreshGamePlans().catch(showError);
   if (view === "openings" && name !== view) stopExplorer();
   view = name;
@@ -945,9 +1001,11 @@ const loadView = () => Promise.all([loadGames(), views[view]()]);
 for (const tab of document.querySelectorAll("[role=tab]")) {
   tab.addEventListener("click", guard(async () => {
     // Like the back button: the tab of the list leads from an open game to the list.
-    if (view === "games" && tab.dataset.view === view && game && oneColumn.matches) return backToList();
+    if (view === "games" && tab.dataset.view === view && game && oneColumn.matches) return backToList(null);
     const moved = view !== tab.dataset.view;
     showView(tab.dataset.view);
+    origin = null;
+    gameScreen();
     if (moved && oneColumn.matches) scrollTo(0, 0);
     await views[view]();
   }));
@@ -1309,7 +1367,10 @@ $("batch-cancel").addEventListener("click", guard(async () => {
 // --- Events ----------------------------------------------------------------
 
 describeView();
-$("back-games").addEventListener("click", guard(backToList));
+setupBack();
+$("auto-sync").checked = localStorage.getItem("auto-sync") !== "off";
+$("auto-sync").addEventListener("change", () => localStorage.setItem("auto-sync", $("auto-sync").checked ? "on" : "off"));
+$("back-games").addEventListener("click", guard(() => backToList()));
 $("game-newer").addEventListener("click", () => goToNeighbor(-1));
 $("game-older").addEventListener("click", () => goToNeighbor(1));
 $("show-menu").addEventListener("click", () => {

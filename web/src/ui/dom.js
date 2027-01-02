@@ -47,8 +47,15 @@ export const focus = (text) => el("p", { className: "focus", textContent: text }
 export const tiles = (values) => el("div", { className: "tiles" }, ...Object.entries(values).map(([label, value]) =>
   el("div", { className: "tile" }, el("span", { textContent: label }), el("strong", { textContent: value }))));
 
+/** On phones a wide table becomes a card for each row, where every value carries its own label. */
+export function labelCells(headers, rows) {
+  for (const row of rows) [...row.cells].forEach((cell, i) => { cell.dataset.label = headers[i] ?? ""; });
+  return rows;
+}
+
 export function table(headers, rows) {
-  return el("div", { className: "table-wrap" }, el("table", { className: "stats" },
+  labelCells(headers, rows);
+  return el("div", { className: "table-wrap" }, el("table", { className: headers.length > 4 ? "stats cards" : "stats" },
     el("thead", {}, el("tr", {}, ...headers.map((text) => el("th", { textContent: text })))),
     el("tbody", {}, ...rows)));
 }

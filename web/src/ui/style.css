@@ -947,3 +947,19 @@ main:not([data-view=games]) #start-book { display: none; }
   #view-about { order: 2; }
 }
 #daily-prompt { white-space: pre-line; }
+
+/* Wide tables on a phone: a card for each row, instead of scrolling sideways. */
+@media (max-width: 600px) {
+  .stats.cards, .stats.cards tbody { display: block; }
+  .stats.cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stats.cards tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  .stats.cards tbody tr:last-child { border-bottom: 0; }
+  .stats.cards td { min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .stats.cards td:first-child { grid-column: 1 / -1; font-size: 15px; font-weight: 600; }
+  .stats.cards td:first-child .hint { font-weight: 400; }
+  .stats.cards td:not(:first-child)::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; line-height: 1.25; }
+  .stats.cards td:has(.result, .rate) { grid-column: span 2; }
+  .stats.cards td[data-label=Why] { grid-column: 1 / -1; }
+  .stats.cards :is(.result, .rate) { min-width: 0; margin-top: 4px; }
+  #import-panel > .inline { font-size: 14px; }
+}

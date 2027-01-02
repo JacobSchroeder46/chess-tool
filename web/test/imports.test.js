@@ -74,6 +74,15 @@ describe("Chess.com", () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-20T12:00:00Z") }); });
   afterEach(() => { vi.useRealTimers(); });
 
+  test("later visits only ask sites that have worked for this profile", async () => {
+    const { imported, core } = await setUp({ sites: chesscom({ "2026/04": [chesscomRecord(1, "2026-04-10T12:00:00Z")] }) });
+    expect(await core("syncSources", "tester")).toEqual({ chesscom: false, lichess: "" });
+    await imported("importPgn", "Tester", new Blob([chesscomRecord(2).pgn]));
+    expect(await core("syncSources", "tester")).toEqual({ chesscom: false, lichess: "" });
+    await imported("syncChesscom");
+    expect(await core("syncSources", "tester")).toEqual({ chesscom: true, lichess: "" });
+  });
+
   test("syncs month by month, and later only asks for recent ones", async () => {
     const months = { "2026/01": [chesscomRecord(1)], "2026/02": [chesscomRecord(2, "2026-02-10T12:00:00Z"), {}], "2026/03": [], "2026/04": [chesscomRecord(4, "2026-04-10T12:00:00Z")] };
     let running = 0, most = 0;

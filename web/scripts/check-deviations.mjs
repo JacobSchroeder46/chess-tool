@@ -94,7 +94,7 @@ try {
   await wait("#plan-single", "e4");
   await tap("#plan-single");
   await wait("#game-plan-result", "Saved 1 White move");
-  await tap("#back-games");
+  await tap("#tab-games"); // the list, rather than where the game was opened
   await tap("#games tr:last-child");
   await wait("#meta", "2026");
   await get("#game-plan").waitFor({ state: "hidden" });

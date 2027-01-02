@@ -87,6 +87,11 @@ export function createService({ db, createEngine, exclusively, onChange, network
           async (log) => importPgn(archive, profile, name, await file.text(), { log }));
       },
       syncStatus: (profile) => imports.status(profile),
+      // Only sites that have worked before: a profile's name can belong to someone else on another one.
+      syncSources: async (profile) => ({
+        chesscom: (await archive.getMonths(profile)).length > 0,
+        lichess: (await archive.get("profiles", profile)).lichess_username,
+      }),
 
       exportUserData: (profile) => exportUserData(archive, profile),
       backupFile: async (profile, full) => backupDownload(await exportUserData(archive, profile, full)),

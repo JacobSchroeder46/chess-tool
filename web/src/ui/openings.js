@@ -12,7 +12,7 @@ import { renderBuilder } from "./builder.js";
 import { legalMoves } from "../core/legal.js";
 import { INITIAL_FEN } from "chessops/fen";
 import { core } from "./core.js";
-import { $, capital, cells, el, foldList, formatDate, guard, hint, percent, resultBar, resultLegend, showError, table } from "./dom.js";
+import { $, capital, cells, el, foldList, formatDate, guard, hint, percent, resultBar, resultLegend, showError, labelCells, table } from "./dom.js";
 
 let page; // the parts of app.js needed here: see its call of setUpOpenings
 let chosen = "white"; // perspective, unless the Color filter decides
@@ -328,7 +328,9 @@ function renderTree() {
     row.addEventListener("click", guard(() => play(choices.find((m) => m.san === move.san))));
     return row;
   });
-  const grid = table(["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"], []);
+  const headers = ["Move", "Games", "Win / draw / loss %", "Score", "Opp. rating", "Eval", "CPL"];
+  const grid = table(headers, []);
+  labelCells(headers, rows);
   $("tree-moves").replaceChildren(grid, foldList(grid.querySelector("tbody"), rows, 5, "moves", folds.games), resultLegend());
   if (hadFocus) $("tree-moves").querySelector("button").focus({ preventScroll: true });
 }
@@ -388,8 +390,8 @@ function renderReport(report) {
       textContent: `${numbered(trap.path.at(-1), true)} is the mistake${trap.best ? `. Better: ${trap.best}` : ""}` }), open);
     return el("tr", {}, ...cells(line, trap.own ? "You" : "Opponent", trap.games, `−${(trap.cpl / 100).toFixed(1)}`, resultBar(trap)));
   };
-  const traps = table(["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], []);
-  const moreTraps = foldList(traps.querySelector("tbody"), report.traps.map(trapRow), 5, "traps", folds.traps);
+  const columns = ["Line", "Who errs", "Games", "Pawns lost", "Win / draw / loss %"], traps = table(columns, []);
+  const moreTraps = foldList(traps.querySelector("tbody"), labelCells(columns, report.traps.map(trapRow)), 5, "traps", folds.traps);
   $("traps-content").replaceChildren(
     hint("Moves in the first 10 that lose 2.5 pawns or more, or as much in winning chances, and were played in several of your games. "
       + `Found by Stockfish in the ${games(report.analyzed)} you have analyzed, of ${report.games.toLocaleString()}.`),

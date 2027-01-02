@@ -227,6 +227,14 @@ step through it. Under the board come the engine lines, **Analyze game**, the
 moves and then the graph. On phones, Add games, Backup and New profile are
 behind the **☰** button.
 
+The browser's back button or gesture closes what covers the page: first a
+dialog, then practice, then the game. A game opened from a report leads back to
+that report as it was left. `src/ui/back.js` keeps one history entry for each.
+
+Opening the site, or returning to it after half an hour, also gets new games.
+It only asks sites that have worked for the profile before. The switch is under
+**Add games**. On phones, tables with more than four columns become cards.
+
 Every button, menu and field takes its height from `--control` in
 `src/ui/style.css`. Don't give a feature its own button size.
 
